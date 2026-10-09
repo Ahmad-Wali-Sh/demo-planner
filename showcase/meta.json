@@ -1,0 +1,75 @@
+{
+  "slug": "planner",
+  "name": "Goal Planner",
+  "sector": "Goals and tasks",
+  "title_topic": "Goal and task planning",
+  "summary": "Goals broken into tasks, with a progress bar on every goal and a \"My day\" list of what is due today, for small teams who want to see what moved this week.",
+  "built_for": "Small teams, and one person on their own, who set goals for the quarter and need the daily to-do list to add up to them.",
+  "covers": [
+    "Goals",
+    "Tasks",
+    "My day",
+    "Boards",
+    "Calendar",
+    "Reminders"
+  ],
+  "problem": [
+    "A team writes its goals in January and its to-do lists every morning, and the two never meet. By March nobody can say how far \"launch the new website\" has come, only that everybody was busy.",
+    "Goal Planner starts from the goal. Each goal belongs to a category, has an owner and a target date, and is made of tasks with a size. The goal's percentage moves as its tasks are finished, and each person opens the app on their own day: what is due today, what is late, and what they have already done."
+  ],
+  "features": [
+    {
+      "title": "Goals",
+      "points": [
+        "A category, an owner, a target date and the reason for each goal",
+        "Progress worked out from the size of the finished tasks",
+        "Planned, active, achieved or dropped, on a list and on a board",
+        "A goal cannot be marked achieved while tasks are still open"
+      ]
+    },
+    {
+      "title": "My day",
+      "points": [
+        "The app opens on your tasks due today and the ones that are late",
+        "One press on Done, without opening the task",
+        "What you finished today stays on the list",
+        "Team today, overdue, next 7 days and all your open tasks as tabs"
+      ]
+    },
+    {
+      "title": "Tasks",
+      "points": [
+        "Each task belongs to a goal and to one person",
+        "Due date, priority and a size from 1 to 5",
+        "Start, done, reopen and cancel, with the day it was finished kept",
+        "Cancelled tasks leave the goal's percentage"
+      ]
+    },
+    {
+      "title": "Board and calendar",
+      "points": [
+        "The same tasks as To do, In progress and Done columns",
+        "Drag a card, or filter to the board of one goal or one person",
+        "A month calendar of due dates",
+        "Each view keeps the filter when you switch to another"
+      ]
+    },
+    {
+      "title": "Reminders",
+      "points": [
+        "A notice when a task is handed to you",
+        "Due today, due tomorrow and overdue, once a day",
+        "The owner is told when a goal's target date is near or has passed"
+      ]
+    },
+    {
+      "title": "Team overview",
+      "points": [
+        "Due today, overdue and finished this week at a glance",
+        "Progress of every running goal and of each category",
+        "Open and finished tasks by person and by week",
+        "Roles: manager, member and read-only viewer"
+      ]
+    }
+  ]
+}

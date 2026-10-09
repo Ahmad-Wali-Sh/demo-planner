@@ -1,0 +1,26 @@
+<svg class="art" viewBox="0 0 480 360" aria-hidden="true" focusable="false"><line x1="30" y1="300" x2="450" y2="300"/>
+    <line class="s" x1="46" y1="308" x2="434" y2="308"/>
+    <line x1="96" y1="264" x2="84" y2="300"/><line x1="264" y1="264" x2="276" y2="300"/>
+    <rect class="p" x="52" y="112" width="256" height="152" rx="6"/>
+    <line class="s" x1="137" y1="126" x2="137" y2="250"/><line class="s" x1="222" y1="126" x2="222" y2="250"/>
+    <line x1="64" y1="132" x2="98" y2="132"/><line x1="149" y1="132" x2="183" y2="132"/>
+    <line class="a" x1="234" y1="132" x2="268" y2="132"/>
+    <rect class="p" x="64" y="144" width="62" height="26" rx="3"/><line class="s" x1="72" y1="157" x2="104" y2="157"/>
+    <rect class="p" x="64" y="178" width="62" height="26" rx="3"/><line class="s" x1="72" y1="191" x2="112" y2="191"/>
+    <rect class="p" x="64" y="212" width="62" height="26" rx="3"/><line class="s" x1="72" y1="225" x2="98" y2="225"/>
+    <rect class="p" x="149" y="144" width="62" height="26" rx="3"/><line class="s" x1="157" y1="157" x2="193" y2="157"/>
+    <rect class="p" x="149" y="178" width="62" height="26" rx="3"/><line class="s" x1="157" y1="191" x2="185" y2="191"/>
+    <rect class="af" x="234" y="144" width="62" height="26" rx="3"/><path class="a" d="M276 157 l5 5 l9 -10"/>
+    <rect class="af" x="234" y="178" width="62" height="26" rx="3"/><path class="a" d="M276 191 l5 5 l9 -10"/>
+    <rect class="af" x="234" y="212" width="62" height="26" rx="3"/><path class="a" d="M276 225 l5 5 l9 -10"/>
+    <line x1="392" y1="272" x2="392" y2="300"/><line x1="372" y1="300" x2="412" y2="300"/>
+    <circle class="p" cx="392" cy="226" r="46"/>
+    <circle class="s" cx="392" cy="226" r="31"/>
+    <circle class="af" cx="392" cy="226" r="17"/><circle class="a" cx="392" cy="226" r="17"/>
+    <line class="a" x1="392" y1="226" x2="436" y2="182"/>
+    <path class="a" d="M428 178 l10 2 l-2 10"/>
+    <circle class="fa" cx="392" cy="226" r="5"/>
+    <rect class="p" x="318" y="48" width="132" height="84" rx="4"/>
+    <text x="334" y="70">GOAL</text>
+    <text class="n" x="334" y="96">62%</text>
+    <text class="ta sm" x="334" y="116">7 OF 11 TASKS</text></svg>
