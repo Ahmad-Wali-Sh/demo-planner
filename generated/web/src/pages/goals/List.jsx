@@ -55,17 +55,6 @@ const COLUMNS = [
     fit: "name",
   },
   {
-    key: "category_label",
-    // labelKey is what a translation overrides; label is the English
-    // text the schema produced, used when there is no translation.
-    labelKey: "goals.category",
-    label: "Category",
-    kind: "string",
-    numeric: false,
-    isLink: false,
-    fit: "name",
-  },
-  {
     key: "owner_label",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
@@ -121,6 +110,17 @@ const COLUMNS = [
     isLink: false,
     fit: "nowrap",
     enumValues: ["planned", "active", "achieved", "dropped"],
+  },
+  {
+    key: "category_label",
+    // labelKey is what a translation overrides; label is the English
+    // text the schema produced, used when there is no translation.
+    labelKey: "goals.category",
+    label: "Category",
+    kind: "string",
+    numeric: false,
+    isLink: false,
+    fit: "name",
   },
 ];
 
@@ -714,7 +714,7 @@ function Cell({ row, col, onOpen }) {
   if (col.percent) {
     if (value === null || value === undefined) return null;
     return (
-      <Group gap={8} wrap="nowrap" justify="flex-end">
+      <Group gap={8} wrap="nowrap" justify="flex-end" className="percent-cell">
         <Progress value={Math.max(0, Math.min(100, Number(value) || 0))} size="sm" w={72} aria-hidden />
         <Text span size="sm" miw={36} ta="end">
           {formatPercent(value)}

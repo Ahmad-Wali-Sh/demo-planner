@@ -172,7 +172,7 @@ const DEFINITIONS = {
     name: "goals_running",
     title: "Running goals",
     bucket: "none",
-    groupLabel: "Status",
+    groupLabel: "Running",
     metrics: [{ key: "goals", label: "Goals", kind: "int" }, { key: "average_progress", label: "Average progress", kind: "decimal" }],
   },
   open_by_person: {

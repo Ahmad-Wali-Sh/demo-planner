@@ -1360,6 +1360,10 @@ tr[data-inactive] {
     grid-column: 1 / -1;
     justify-self: end;
   }
+  /* A percentage bar starts where the card's other values start. */
+  .stack-table .percent-cell {
+    justify-content: flex-start !important;
+  }
   /* A list row shows its first six columns; the record has the rest. */
   .data-table.stack-table tbody td[data-col]:nth-of-type(n + 8) {
     display: none;
@@ -1470,6 +1474,12 @@ tr[data-inactive] {
 @media (min-width: 48em) {
   .data-table [data-fit='nowrap'] {
     white-space: nowrap;
+  }
+  /* A badge is one token too. Left to itself it shrinks to an ellipsis
+     ("NORM...") before the table scrolls, because its label hides its
+     own overflow and so claims no minimum width. */
+  .data-table [data-fit='nowrap'] .mantine-Badge-root {
+    min-width: max-content;
   }
   .data-table [data-fit='name'] {
     min-width: 13rem;

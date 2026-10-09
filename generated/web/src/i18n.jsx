@@ -100,7 +100,7 @@ const MESSAGES = {
     "report.goals_running": "Running goals",
     "report.goals_running.average_progress": "Average progress",
     "report.goals_running.goals": "Goals",
-    "report.goals_running.group": "Status",
+    "report.goals_running.group": "Running",
     "report.open_by_person": "Open tasks by person",
     "report.open_by_person.group": "Person",
     "report.open_by_person.size": "Size",

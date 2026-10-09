@@ -201,12 +201,12 @@ router.get('/', async (req, res) => {
 // in the same order as the screen.
 const EXPORT_COLUMNS = [
   { key: "title", label: "Title", kind: "string" },
-  { key: "category_label", label: "Category", kind: "string" },
   { key: "owner_label", label: "Owner", kind: "string" },
   { key: "progress", label: "Progress", kind: "decimal" },
   { key: "tasks_open", label: "Tasks Open", kind: "int" },
   { key: "target_date", label: "Target Date", kind: "date" },
   { key: "status", label: "Status", kind: "enum" },
+  { key: "category_label", label: "Category", kind: "string" },
 ];
 
 function chooseExportColumns(requested) {

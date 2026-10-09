@@ -79,7 +79,7 @@ const CARDS = [
     report: "goals_running",
     metric: "average_progress",
     kind: "decimal",
-    agg: "avg",
+    agg: "last",
     color: "grape",
     roles: [],
     Icon: IconChartBar,

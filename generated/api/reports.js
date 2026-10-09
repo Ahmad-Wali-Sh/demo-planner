@@ -378,13 +378,13 @@ const REPORTS = {
     title: "Running goals",
     table: "goals",
     bucket: "none",
-    groupLabel: "Status",
+    groupLabel: "Running",
     metrics: [
       { key: "goals", label: "Goals", kind: "int" },
       { key: "average_progress", label: "Average progress", kind: "decimal" },
     ],
     sql: `
-      SELECT goals.status AS bucket,
+      SELECT ((CASE ((((CASE (goals.status = 'planned') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (goals.status = 'active') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) AS bucket,
              COUNT(*) AS goals,
              AVG(((CASE WHEN (((CASE ((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE tasks.weight END))) FROM tasks WHERE tasks.goal_id = goals.id) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST((100 * (SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN tasks.weight ELSE 0 END))) FROM tasks WHERE tasks.goal_id = goals.id)) AS DOUBLE PRECISION) / (SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE tasks.weight END))) FROM tasks WHERE tasks.goal_id = goals.id)) AS NUMERIC), 0) ELSE (CASE WHEN (((CASE (goals.status = 'achieved') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 100 ELSE 0 END) END))) AS average_progress
       FROM goals

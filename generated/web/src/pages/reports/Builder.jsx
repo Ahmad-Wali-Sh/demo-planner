@@ -84,14 +84,14 @@ const TABLES = [
     label: "Goals",
     columns: [
       { key: "title", label: "Title", kind: "string" },
-      { key: "category_label", label: "Category", kind: "string" },
       { key: "owner_label", label: "Owner", kind: "string" },
       { key: "progress", label: "Progress", kind: "decimal" },
       { key: "tasks_open", label: "Tasks Open", kind: "int" },
       { key: "target_date", label: "Target Date", kind: "date" },
       { key: "status", label: "Status", kind: "enum" },
+      { key: "category_label", label: "Category", kind: "string" },
     ],
-    exportable: ["title", "category_label", "owner_label", "progress", "tasks_open", "target_date", "status"],
+    exportable: ["title", "owner_label", "progress", "tasks_open", "target_date", "status", "category_label"],
     sortKeys: ["id", "achieved_on", "description", "priority", "start_date", "status", "target_date", "title", "category_id", "owner_id", "created_at", "updated_at", "achieved_n", "days_left", "is_late", "is_running", "progress", "running_n", "tasks_done", "tasks_late", "tasks_open", "tasks_total", "category_label", "owner_label"],
     searchable: true,
     filters: [

@@ -263,7 +263,7 @@ tables:
       color: indigo
       label: title
       form: [title, category, owner, priority, start_date, target_date, description]
-      list: [title, category, owner, progress, tasks_open, target_date, status]
+      list: [title, owner, progress, tasks_open, target_date, status, category]
       percent: [progress]
       search: [title, category]
       sort: target_date
@@ -587,11 +587,12 @@ reports:
       - { label: Goals, expr: "count()" }
     chart: { type: donut, x: bucket, y: [Goals] }
 
+  # One row: every running goal together (is_running is true for all of them).
   goals_running:
     title: Running goals
     table: goals
     filter: "is_running"
-    group_by: { field: status, label: Status }
+    group_by: { field: is_running, label: Running }
     metrics:
       - { label: Goals,            expr: "count()" }
       - { label: Average progress, expr: "avg(progress)" }
@@ -619,7 +620,7 @@ dashboard:
     - { label: Overdue tasks,      report: overdue_tasks,  metric: Tasks,            agg: sum, icon: alert-triangle, color: red }
     - { label: Finished this week, report: done_this_week, metric: Finished,         agg: sum, icon: check,          color: green }
     - { label: Running goals,      report: goals_running,  metric: Goals,            agg: sum, icon: target,         color: indigo }
-    - { label: Average progress %, report: goals_running,  metric: Average progress, agg: avg, icon: chart-bar,      color: grape }
+    - { label: Average progress %, report: goals_running,  metric: Average progress, agg: last, icon: chart-bar,     color: grape }
     - { label: Goals past target,  report: goals_late,     metric: Goals,            agg: sum, icon: clock,          color: orange }
   charts: [goal_progress, done_by_week, open_by_person, category_progress]
 

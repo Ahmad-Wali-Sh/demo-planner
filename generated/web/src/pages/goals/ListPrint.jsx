@@ -20,12 +20,12 @@ const PRINT_LIMIT = 2000;
 
 const COLUMNS = [
   { key: "title", labelKey: "goals.title", label: "Title", kind: "string", numeric: false },
-  { key: "category_label", labelKey: "goals.category", label: "Category", kind: "string", numeric: false },
   { key: "owner_label", labelKey: "goals.owner", label: "Owner", kind: "string", numeric: false },
   { key: "progress", labelKey: "goals.progress", label: "Progress", kind: "decimal", numeric: true },
   { key: "tasks_open", labelKey: "goals.tasks_open", label: "Tasks Open", kind: "int", numeric: true },
   { key: "target_date", labelKey: "goals.target_date", label: "Target Date", kind: "date", numeric: false },
   { key: "status", labelKey: "goals.status", label: "Status", kind: "enum", numeric: false },
+  { key: "category_label", labelKey: "goals.category", label: "Category", kind: "string", numeric: false },
 ];
 
 const FILTERS = [
