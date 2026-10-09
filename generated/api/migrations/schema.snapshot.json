@@ -1,0 +1,149 @@
+{
+  "format": 1,
+  "tables": [
+    {
+      "name": "users",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "username TEXT NOT NULL UNIQUE",
+        "password TEXT NOT NULL",
+        "name TEXT",
+        "role_id INTEGER REFERENCES roles(id)",
+        "active INTEGER NOT NULL DEFAULT 1",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "roles",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL UNIQUE",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "role_permissions",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE",
+        "table_name TEXT NOT NULL",
+        "can_create TEXT NOT NULL DEFAULT 'false' CHECK(can_create IN ('true', 'false'))",
+        "can_read TEXT NOT NULL DEFAULT 'false' CHECK(can_read IN ('true', 'false', 'own', 'scope'))",
+        "can_update TEXT NOT NULL DEFAULT 'false' CHECK(can_update IN ('true', 'false', 'own', 'scope'))",
+        "can_delete TEXT NOT NULL DEFAULT 'false' CHECK(can_delete IN ('true', 'false', 'own', 'scope'))",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "UNIQUE (role_id, table_name)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "watch_fires",
+      "lines": [
+        "watch TEXT NOT NULL",
+        "row_id INTEGER NOT NULL",
+        "period TEXT NOT NULL",
+        "fired_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "PRIMARY KEY (watch, row_id, period)"
+      ],
+      "without_rowid": true
+    },
+    {
+      "name": "field_defaults",
+      "lines": [
+        "table_name TEXT NOT NULL",
+        "field TEXT NOT NULL",
+        "value TEXT NOT NULL",
+        "PRIMARY KEY (table_name, field)"
+      ]
+    },
+    {
+      "name": "notifications",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "title TEXT NOT NULL",
+        "body TEXT",
+        "level TEXT NOT NULL DEFAULT 'info' CHECK(level IN ('info', 'warning', 'critical'))",
+        "link_table TEXT",
+        "link_id INTEGER",
+        "user_id INTEGER REFERENCES users(id)",
+        "role TEXT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "CHECK((user_id IS NULL) \u003c\u003e (role IS NULL))"
+      ]
+    },
+    {
+      "name": "notifications_reads",
+      "lines": [
+        "notification_id INTEGER NOT NULL REFERENCES notifications(id)",
+        "user_id INTEGER NOT NULL REFERENCES users(id)",
+        "read_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "PRIMARY KEY (notification_id, user_id)"
+      ],
+      "without_rowid": true
+    },
+    {
+      "name": "settings",
+      "lines": [
+        "id INTEGER PRIMARY KEY CHECK (id = 1)",
+        "app_name TEXT DEFAULT 'Goal Planner'",
+        "team_name TEXT DEFAULT 'Noor Digital'",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "categories",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "description TEXT",
+        "name TEXT NOT NULL UNIQUE",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "goals",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "achieved_on TEXT",
+        "description TEXT",
+        "priority TEXT CHECK(priority IN ('low', 'normal', 'high')) DEFAULT 'normal'",
+        "start_date TEXT",
+        "status TEXT CHECK(status IN ('planned', 'active', 'achieved', 'dropped')) DEFAULT 'active'",
+        "target_date TEXT",
+        "title TEXT NOT NULL",
+        "category_id INTEGER REFERENCES categories(id) ON DELETE RESTRICT",
+        "owner_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "tasks",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "done_on TEXT",
+        "due_date TEXT",
+        "notes TEXT",
+        "priority TEXT CHECK(priority IN ('low', 'normal', 'high', 'urgent')) DEFAULT 'normal'",
+        "status TEXT CHECK(status IN ('todo', 'doing', 'done', 'cancelled')) DEFAULT 'todo'",
+        "title TEXT NOT NULL",
+        "weight INTEGER CHECK(weight BETWEEN 1 AND 5) NOT NULL DEFAULT 1",
+        "assignee_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
+        "creator_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
+        "goal_id INTEGER REFERENCES goals(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    }
+  ]
+}

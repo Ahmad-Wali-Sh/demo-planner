@@ -1,17 +1,13 @@
-# The smallest complete demo app: an appointment book for a small
-# practice - clients, services, and appointments on a calendar that move
-# from booked to done. Copy this file to start a new demo and replace the
-# tables; the top of it (database, features, auth, roles) is the part every
-# demo shares.
+# Goal Planner - a goal planner and to-do manager for a small team.
 #
-#   appgen validate -f app.yaml
-#   appgen generate -f app.yaml -o generated --target linux
+# Goals come first: a goal belongs to a category, has an owner and a target
+# date, and is made of tasks. Each task has a size (1-5); a goal's progress is
+# the size of its finished tasks over the size of all its tasks (cancelled
+# ones left out). The screen people live on is the task list's "My day" tab:
+# what is due today or late, and what was finished today.
 #
-# What makes it a demo rather than an app somebody is sold:
-#   - database: postgres     it runs on a server, reset from a snapshot
-#   - features.demo: true    the shared seeded logins cannot be changed
-#   - no features.license    a public demo has no machine to activate
-#   - seeded logins          quoted, because `$` breaks shells and YAML tools
+# A demo: postgres, features.demo, seeded logins, an invented team
+# ("Noor Digital"). demo/activity.py fills it with six weeks of work.
 
 app: planner
 database: postgres
@@ -19,114 +15,787 @@ database: postgres
 features:
   auth: true
   permissions: true
+  actions: true
+  notifications: true
+  defaults: true
   demo: true
 
 theme:
-  primary: "#0E7490"
+  preset: clarity
+  primary: "#4F46E5"
+  secondary: "#F59E0B"
   radius: md
   mode: light
-  font: inter
+  font: plus-jakarta-sans
 
 ui:
   nav: side
   style: modern
+  pickers: open
+  # The app opens on the task list, which opens on its "My day" tab.
+  home: tasks
   groups:
-    - label: Diary
-      icon: calendar
-      links: [dashboard]
-      tables: [appointments, clients]
+    - label: Today
+      icon: sun
+      tables: [tasks]
+      links: ["board:tasks", "calendar:tasks"]
+    - label: Goals
+      icon: target
+      tables: [goals, categories]
+      links: ["board:goals"]
+    - label: Overview
+      icon: chart-bar
+      links: [dashboard, reports, notifications]
     - label: Setup
       icon: settings
       collapsed: true
-      tables: [services]
-      links: [reports, settings]
+      links: [guide, users, settings]
+
+settings:
+  public: [app_name]
+  fields:
+    app_name: { type: string, default: "Goal Planner" }
+    team_name: { type: string, default: "Noor Digital" }
+
+i18n:
+  default: en
+  languages: [en]
+  strings:
+    tasks:                       { en: Tasks }
+    record.tasks:                { en: task }
+    record.goals:                { en: goal }
+    record.categories:           { en: category }
+    screen.tasks.board:          { en: Task board }
+    screen.tasks.calendar:       { en: Calendar }
+    screen.goals.board:          { en: Goal board }
+    tasks.weight:                { en: Size }
+    tasks.weight.short:          { en: Size }
+    tasks.today:                 { en: Today }
+    tasks.upcoming:              { en: Next 7 days }
+    tasks.is_open:               { en: Open }
+    tasks.current:               { en: Open or just finished }
+    tasks.days_left:             { en: Days left }
+    tasks.done_on:               { en: Finished on }
+    tasks.creator:               { en: Created by }
+    tasks.status.todo:           { en: To do }
+    tasks.status.doing:          { en: In progress }
+    tasks.status.done:           { en: Done }
+    tasks.status.cancelled:      { en: Cancelled }
+    goals.title:                 { en: Goal }
+    goals.progress:              { en: Progress }
+    goals.tasks_total:           { en: Tasks }
+    goals.tasks_open:            { en: Open tasks }
+    goals.tasks_done:            { en: Finished tasks }
+    goals.tasks_late:            { en: Late tasks }
+    goals.is_late:               { en: Past target date }
+    goals.is_running:            { en: Running }
+    goals.days_left:             { en: Days left }
+    goals.achieved_on:           { en: Achieved on }
+    goals.status.planned:        { en: Planned }
+    goals.status.active:         { en: Active }
+    goals.status.achieved:       { en: Achieved }
+    goals.status.dropped:        { en: Dropped }
+    categories.goals_total:      { en: Goals }
+    categories.goals_running:    { en: Running goals }
+    categories.goals_achieved:   { en: Achieved goals }
 
 auth:
   table: users
   identity: username
   password_field: password
   seed:
-    - { username: admin, password: "admin$8", role: admin, name: Owner }
-    - { username: desk,  password: "desk$8",  role: desk,  name: Front Desk }
+    - { username: admin,   password: "admin$8",   role: admin,   name: Ahmad Noori }
+    - { username: manager, password: "manager$8", role: manager, name: Laila Karimi }
+    - { username: sara,    password: "sara$8",    role: member,  name: Sara Ahmadi }
+    - { username: omid,    password: "omid$8",    role: member,  name: Omid Rahimi }
+    - { username: viewer,  password: "viewer$8",  role: viewer,  name: Farid Sultani }
 
 roles:
   admin:
     tables: "*"
-  desk:
+
+  # Plans the work: every goal, every task, the categories.
+  manager:
     tables:
-      appointments: { create: true, read: true, update: true, delete: false }
-      clients:      { create: true, read: true, update: true, delete: false }
-      services:     { read: true }
+      goals:      { create: true, read: true, update: true, delete: true }
+      tasks:      { create: true, read: true, update: true, delete: true }
+      categories: { create: true, read: true, update: true, delete: true }
+      users:      { read: true, update: own }
+
+  # Does the work: adds and finishes tasks, opens goals, reads everything.
+  # Deletes only the tasks they created themselves.
+  member:
+    tables:
+      goals:      { create: true, read: true, update: true, delete: false }
+      tasks:      { create: true, read: true, update: true, delete: own }
+      categories: { read: true }
+      users:      { read: true, update: own }
+
+  viewer:
+    tables:
+      goals:      { read: true }
+      tasks:      { read: true }
+      categories: { read: true }
+      users:      { read: true, update: own }
 
 tables:
-  clients:
-    columns:
-      name:  { type: string, required: true }
-      phone: { type: string, required: true, unique: true }
-    ui:
-      icon: user
-      label: name
-      list: [name, phone]
-      search: [name, phone]
-      sort: name
-    seed:
-      - { name: Sara Ahmadi, phone: "0700 100 200" }
-      - { name: Omid Sultani, phone: "0700 300 400" }
 
-  services:
+  categories:
+    page: detail
+    detail:
+      hero: [name, description]
+      groups:
+        - label: Goals
+          fields: [goals_total, goals_running, goals_achieved]
+      related: [goals]
     columns:
-      name:    { type: string, required: true, unique: true }
-      minutes: { type: int, required: true, min: 5, default: 30 }
-      price:   { type: decimal, required: true, min: 0 }
-    ui:
-      icon: list-check
-      label: name
-      list: [name, minutes, price]
-      sort: name
-    seed:
-      - { name: Consultation, minutes: 30, price: 500 }
-      - { name: Follow-up, minutes: 15, price: 250 }
-
-  appointments:
-    page: calendar
-    calendar:
-      date_field: starts_at
-      title: client
-      color_field: status
-    columns:
-      starts_at: { type: datetime, required: true, default: now }
-      status:    { type: enum, values: [booked, arrived, done, no_show], default: booked }
-      notes:     { type: text }
+      name:        { type: string, required: true, unique: true }
+      description: { type: string }
     relations:
-      client:  { type: belongs_to, table: clients }
-      service: { type: belongs_to, table: services }
+      goals: { type: has_many, table: goals, foreign_key: category_id }
+    computed:
+      goals_total:    { expr: "count(goals)", type: int }
+      goals_running:  { expr: "coalesce(sum(goals.running_n), 0)", type: int }
+      goals_achieved: { expr: "coalesce(sum(goals.achieved_n), 0)", type: int }
+    ui:
+      icon: tags
+      color: grape
+      label: name
+      list: [name, description, goals_running, goals_achieved]
+      search: [name]
+      sort: name
+      summary: false
+    seed:
+      - { name: Product,   description: "What we build and ship" }
+      - { name: Customers, description: "Sales, support and the people who pay us" }
+      - { name: Marketing, description: "Being found and being remembered" }
+      - { name: Team,      description: "Hiring, learning and how we work" }
+      - { name: Finance,   description: "Money in, money out, and the paperwork" }
+      - { name: Personal,  description: "Health, study and life outside the office" }
+
+  goals:
+    page: detail
+    also: [board]
+    detail:
+      hero: [title, progress, category]
+      groups:
+        - label: Plan
+          fields: [owner, priority, start_date, target_date, days_left, achieved_on]
+        - label: Tasks
+          fields: [tasks_total, tasks_done, tasks_open, tasks_late]
+        - label: Why
+          fields: [description]
+      related: [tasks]
+    board:
+      column_field: status
+      card:
+        title: title
+        subtitle: category
+        badge: progress
+        meta: [owner, target_date]
+      order: target_date
+    columns:
+      title:       { type: string, required: true }
+      description: { type: text }
+      status:      { type: enum, values: [planned, active, achieved, dropped], default: active }
+      priority:    { type: enum, values: [low, normal, high], default: normal }
+      start_date:  { type: date, default: today }
+      target_date: { type: date }
+      achieved_on: { type: date }
+    relations:
+      category: { type: belongs_to, table: categories }
+      owner:    { type: belongs_to, table: users }
+      tasks:    { type: has_many, table: tasks, foreign_key: goal_id }
+    computed:
+      tasks_total: { expr: "coalesce(sum(tasks.live_n), 0)", type: int }
+      tasks_done:  { expr: "coalesce(sum(tasks.done_n), 0)", type: int }
+      tasks_open:  { expr: "coalesce(sum(tasks.open_n), 0)", type: int }
+      tasks_late:  { expr: "coalesce(sum(tasks.late_n), 0)", type: int }
+      # Finished size over all size, cancelled tasks left out. A goal with no
+      # tasks yet is at 0, and one marked achieved with none is at 100.
+      progress:
+        expr: "sum(tasks.live_weight) > 0 ? round(100.0 * sum(tasks.done_weight) / sum(tasks.live_weight), 0) : (status == 'achieved' ? 100 : 0)"
+        type: decimal
+      days_left:  { expr: "days_between(today(), target_date)", type: int }
+      is_running: { expr: "status == 'planned' || status == 'active'", type: boolean }
+      is_late:    { expr: "(status == 'planned' || status == 'active') && target_date != null && days_between(today(), target_date) < 0", type: boolean }
+      # For the category's own counts.
+      running_n:  { expr: "status == 'planned' || status == 'active' ? 1 : 0", type: int }
+      achieved_n: { expr: "status == 'achieved' ? 1 : 0", type: int }
     workflow:
       field: status
+      steps: [planned, active, achieved]
       transitions:
-        - { from: booked,  to: arrived, label: "Arrived" }
-        - { from: arrived, to: done,    label: "Done", icon: check }
-        - { from: booked,  to: no_show, label: "Did not come", color: red }
+        - { from: planned,  to: active,   label: "Start", icon: player-play }
+        - { from: active,   to: achieved, label: "Mark achieved", icon: trophy, color: green,
+            guard: "tasks_open == 0", error: "This goal still has open tasks. Finish or cancel them first." }
+        - { from: active,   to: planned,  label: "Back to planned" }
+        - { from: planned,  to: dropped,  label: "Drop", color: red, confirm: true }
+        - { from: active,   to: dropped,  label: "Drop", color: red, confirm: true }
+        - { from: achieved, to: active,   label: "Reopen" }
+        - { from: dropped,  to: active,   label: "Reopen" }
+    actions:
+      on_create:
+        - guard: "new.target_date == null || new.start_date == null || days_between(new.start_date, new.target_date) >= 0"
+          error: "The target date is before the start date."
+      on_update:
+        - guard: "new.target_date == null || new.start_date == null || days_between(new.start_date, new.target_date) >= 0"
+          error: "The target date is before the start date."
+        - when: "new.status == 'achieved' && old.status != 'achieved'"
+          do: update
+          table: goals
+          where: "id == new.id"
+          set: { achieved_on: "today()" }
+        - when: "new.status != 'achieved' && old.status == 'achieved'"
+          do: update
+          table: goals
+          where: "id == new.id"
+          set: { achieved_on: "null" }
+        - when: "new.status == 'achieved' && old.status != 'achieved' && new.owner_id != null && new.owner_id != user.id"
+          do: notify
+          to: { user: "new.owner_id" }
+          level: info
+          title: "concat('Goal achieved: ', new.title)"
+          link: goals
+          link_id: "new.id"
     ui:
-      icon: calendar-event
-      form: [client, service, starts_at]
-      list: [starts_at, client, service, status]
-      sort: starts_at
+      icon: target
+      color: indigo
+      label: title
+      form: [title, category, owner, priority, start_date, target_date, description]
+      list: [title, category, owner, progress, tasks_open, target_date, status]
+      percent: [progress]
+      search: [title, category]
+      sort: target_date
+      summary: false
       filters:
-        - { field: status, type: select }
-    seed:
-      - { client_id: 1, service_id: 1, starts_at: "2026-09-21 09:00:00", status: done }
-      - { client_id: 2, service_id: 2, starts_at: "2026-09-23 10:30:00", status: booked }
+        - { field: status,      type: multiselect }
+        - { field: category,    type: select }
+        - { field: owner,       type: select }
+        - { field: priority,    type: select }
+        - { field: target_date, type: date_range }
+        - { field: is_running,  type: boolean }
+        - { field: is_late,     type: boolean }
+      views:
+        - { label: Running,          filter: { is_running: true }, default: true }
+        - { label: My goals,         filter: { is_running: true, owner: me } }
+        - { label: Past target date, filter: { is_late: true } }
+        - { label: Achieved,         filter: { status: achieved } }
+
+  tasks:
+    also: [board, calendar]
+    owner_field: creator
+    board:
+      column_field: status
+      card:
+        title: title
+        subtitle: goal
+        badge: priority
+        meta: [assignee, due_date]
+      order: due_date
+      view: "Open or just finished"
+    calendar:
+      date_field: due_date
+      title: title
+      color_field: status
+    columns:
+      title:    { type: string, required: true }
+      status:   { type: enum, values: [todo, doing, done, cancelled], default: todo }
+      priority: { type: enum, values: [low, normal, high, urgent], default: normal }
+      # How much of the goal this task is: 1 = small, 5 = large.
+      weight:   { type: int, required: true, default: 1, min: 1, max: 5 }
+      due_date: { type: date }
+      done_on:  { type: date }
+      notes:    { type: text }
+    relations:
+      goal:     { type: belongs_to, table: goals, info: [target_date] }
+      assignee: { type: belongs_to, table: users }
+      creator:  { type: belongs_to, table: users }
+    computed:
+      is_open:  { expr: "status == 'todo' || status == 'doing'", type: boolean }
+      overdue:  { expr: "(status == 'todo' || status == 'doing') && due_date != null && days_between(today(), due_date) < 0", type: boolean }
+      # My day: due today or late and still open, or finished today.
+      today:
+        expr: "((status == 'todo' || status == 'doing') && due_date != null && days_between(today(), due_date) <= 0) || (status == 'done' && done_on != null && days_between(done_on, today()) == 0)"
+        type: boolean
+      upcoming:
+        expr: "(status == 'todo' || status == 'doing') && due_date != null && days_between(today(), due_date) >= 1 && days_between(today(), due_date) <= 7"
+        type: boolean
+      # The board's own view: everything open, and what was finished in the last week.
+      current:
+        expr: "status == 'todo' || status == 'doing' || (status == 'done' && done_on != null && days_between(done_on, today()) <= 7)"
+        type: boolean
+      days_left: { expr: "days_between(today(), due_date)", type: int }
+      # What a goal adds up.
+      live_weight: { expr: "status == 'cancelled' ? 0 : weight", type: int }
+      done_weight: { expr: "status == 'done' ? weight : 0", type: int }
+      live_n: { expr: "status == 'cancelled' ? 0 : 1", type: int }
+      done_n: { expr: "status == 'done' ? 1 : 0", type: int }
+      open_n: { expr: "status == 'todo' || status == 'doing' ? 1 : 0", type: int }
+      late_n: { expr: "(status == 'todo' || status == 'doing') && due_date != null && days_between(today(), due_date) < 0 ? 1 : 0", type: int }
+    workflow:
+      field: status
+      steps: [todo, doing, done]
+      # "Done" on every row of the list and every card of the board.
+      quick: [done]
+      transitions:
+        - { from: todo,      to: doing,     label: "Start", icon: player-play }
+        - { from: todo,      to: done,      label: "Done",  icon: check, color: green }
+        - { from: doing,     to: done,      label: "Done",  icon: check, color: green }
+        - { from: doing,     to: todo,      label: "Back to to-do" }
+        - { from: done,      to: todo,      label: "Reopen" }
+        - { from: todo,      to: cancelled, label: "Cancel task", color: red, confirm: true }
+        - { from: doing,     to: cancelled, label: "Cancel task", color: red, confirm: true }
+        - { from: cancelled, to: todo,      label: "Restore" }
+    actions:
+      on_create:
+        - guard: "new.goal_id != null"
+          error: "Pick the goal this task belongs to."
+        - guard: "goal.status == 'planned' || goal.status == 'active'"
+          error: "That goal is finished. Reopen it, or pick a running goal."
+        # A task nobody was named for belongs to whoever wrote it down.
+        - when: "new.assignee_id == null"
+          do: update
+          table: tasks
+          where: "id == new.id"
+          set: { assignee_id: "user.id" }
+        - when: "new.status == 'done'"
+          do: update
+          table: tasks
+          where: "id == new.id"
+          set: { done_on: "today()" }
+        - when: "new.assignee_id != null && new.assignee_id != user.id"
+          do: notify
+          to: { user: "new.assignee_id" }
+          level: info
+          title: "concat('New task for you: ', new.title)"
+          body: "concat('Goal: ', goal.title)"
+          link: tasks
+          link_id: "new.id"
+      on_update:
+        - guard: "new.goal_id != null"
+          error: "Pick the goal this task belongs to."
+        - when: "new.status == 'done' && old.status != 'done'"
+          do: update
+          table: tasks
+          where: "id == new.id"
+          set: { done_on: "today()" }
+        - when: "new.status != 'done' && old.status == 'done'"
+          do: update
+          table: tasks
+          where: "id == new.id"
+          set: { done_on: "null" }
+        - when: "new.assignee_id != null && new.assignee_id != old.assignee_id && new.assignee_id != user.id"
+          do: notify
+          to: { user: "new.assignee_id" }
+          level: info
+          title: "concat('Task handed to you: ', new.title)"
+          body: "concat('Goal: ', goal.title)"
+          link: tasks
+          link_id: "new.id"
+    ui:
+      icon: list-check
+      color: teal
+      label: title
+      form: [title, goal, assignee, due_date, priority, weight, notes]
+      list: [title, goal, assignee, priority, due_date, status]
+      search: [title, goal]
+      sort: due_date
+      summary: false
+      show_if:
+        done_on: "status == 'done'"
+      filters:
+        - { field: status,   type: multiselect }
+        - { field: goal,     type: select }
+        - { field: assignee, type: select }
+        - { field: priority, type: select }
+        - { field: due_date, type: date_range }
+        - { field: today,    type: boolean }
+        - { field: overdue,  type: boolean }
+        - { field: upcoming, type: boolean }
+        - { field: is_open,  type: boolean }
+        - { field: current,  type: boolean }
+      views:
+        - { label: My day,                filter: { today: true, assignee: me }, default: true }
+        - { label: Team today,            filter: { today: true } }
+        - { label: Overdue,               filter: { overdue: true } }
+        - { label: Next 7 days,           filter: { upcoming: true } }
+        - { label: My open tasks,         filter: { is_open: true, assignee: me } }
+        - { label: Open or just finished, filter: { current: true } }
+
+# Reminders nobody has to trigger. Each goes to the person the task or the
+# goal belongs to, once per day (or week) while it is true.
+watches:
+  task_due_today:
+    table: tasks
+    when: "is_open && assignee_id != null && due_date != null && days_between(today(), due_date) == 0"
+    every: daily
+    to: { user: "assignee_id" }
+    level: info
+    title: "concat('Due today: ', title)"
+    body: "concat('Goal: ', goal.title)"
+    link: tasks
+    link_id: "id"
+  task_due_tomorrow:
+    table: tasks
+    when: "is_open && assignee_id != null && due_date != null && days_between(today(), due_date) == 1"
+    every: daily
+    to: { user: "assignee_id" }
+    level: info
+    title: "concat('Due tomorrow: ', title)"
+    body: "concat('Goal: ', goal.title)"
+    link: tasks
+    link_id: "id"
+  task_overdue:
+    table: tasks
+    when: "overdue && assignee_id != null"
+    every: daily
+    to: { user: "assignee_id" }
+    level: warning
+    title: "concat('Overdue: ', title)"
+    body: "concat(0 - days_left, ' day(s) late. Goal: ', goal.title)"
+    link: tasks
+    link_id: "id"
+  goal_past_target:
+    table: goals
+    when: "is_late && owner_id != null"
+    every: weekly
+    to: { user: "owner_id" }
+    level: warning
+    title: "concat('Past its target date: ', title)"
+    body: "concat(round(progress, 0), '% done, ', tasks_open, ' task(s) still open.')"
+    link: goals
+    link_id: "id"
+  goal_target_near:
+    table: goals
+    when: "status == 'active' && owner_id != null && target_date != null && days_between(today(), target_date) >= 0 && days_between(today(), target_date) <= 7 && tasks_open > 0"
+    every: weekly
+    to: { user: "owner_id" }
+    level: info
+    title: "concat('Target date in ', days_left, ' day(s): ', title)"
+    body: "concat(round(progress, 0), '% done, ', tasks_open, ' task(s) still open.')"
+    link: goals
+    link_id: "id"
+
+notifications:
+  retain_days: 60
 
 reports:
-  by_service:
-    title: Appointments by service
-    table: appointments
-    group_by: { field: service.name }
+  due_today:
+    title: Due today
+    table: tasks
+    filter: "is_open && due_date != null && days_between(today(), due_date) == 0"
+    group_by: { field: assignee.name, label: Person }
     metrics:
-      - { label: Appointments, expr: "count()" }
-    chart: { type: bar, x: bucket, y: [Appointments] }
+      - { label: Tasks, expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Tasks] }
+
+  overdue_tasks:
+    title: Overdue tasks by person
+    table: tasks
+    filter: "overdue"
+    group_by: { field: assignee.name, label: Person }
+    params:
+      - { field: goal,     type: select }
+      - { field: priority, type: multiselect }
+    metrics:
+      - { label: Tasks, expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Tasks] }
+    sort: Tasks
+
+  open_by_person:
+    title: Open tasks by person
+    table: tasks
+    filter: "is_open"
+    group_by: { field: assignee.name, label: Person }
+    params:
+      - { field: goal,     type: select }
+      - { field: priority, type: multiselect }
+      - { field: due_date, type: date_range }
+    metrics:
+      - { label: Tasks, expr: "count()" }
+      - { label: Size,  expr: "sum(weight)" }
+    chart: { type: bar, x: bucket, y: [Tasks] }
+    sort: Tasks
+
+  open_by_priority:
+    title: Open tasks by priority
+    table: tasks
+    filter: "is_open"
+    group_by: { field: priority, label: Priority }
+    metrics:
+      - { label: Tasks, expr: "count()" }
+    chart: { type: donut, x: bucket, y: [Tasks] }
+
+  done_by_week:
+    title: Tasks finished per week
+    table: tasks
+    filter: "status == 'done' && done_on != null"
+    group_by: { field: done_on, bucket: week, label: Week }
+    params:
+      - { field: done_on,  type: date_range }
+      - { field: assignee, type: select }
+      - { field: goal,     type: select }
+    metrics:
+      - { label: Finished, expr: "count()" }
+      - { label: Size,     expr: "sum(weight)" }
+    chart: { type: bar, x: bucket, y: [Finished] }
+
+  done_by_person:
+    title: Tasks finished by person
+    table: tasks
+    filter: "status == 'done' && done_on != null"
+    group_by: { field: assignee.name, label: Person }
+    params:
+      - { field: done_on, type: date_range }
+      - { field: goal,    type: select }
+    metrics:
+      - { label: Finished, expr: "count()" }
+      - { label: Size,     expr: "sum(weight)" }
+    chart: { type: bar, x: bucket, y: [Finished] }
+    sort: Finished
+
+  goal_progress:
+    title: Progress of running goals
+    table: goals
+    filter: "is_running"
+    group_by: { field: title, label: Goal }
+    params:
+      - { field: category, type: select }
+      - { field: owner,    type: select }
+    metrics:
+      - { label: Progress %, expr: "max(progress)" }
+      - { label: Open tasks, expr: "sum(tasks_open)" }
+    chart: { type: bar, x: bucket, y: [Progress %] }
+    sort: Progress %
+
+  category_progress:
+    title: Progress by category
+    table: goals
+    filter: "status != 'dropped'"
+    group_by: { field: category.name, label: Category }
+    metrics:
+      - { label: Average progress %, expr: "avg(progress)" }
+      - { label: Goals,              expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Average progress %] }
+
+  goals_by_status:
+    title: Goals by status
+    table: goals
+    group_by: { field: status, label: Status }
+    metrics:
+      - { label: Goals, expr: "count()" }
+    chart: { type: donut, x: bucket, y: [Goals] }
+
+  goals_running:
+    title: Running goals
+    table: goals
+    filter: "is_running"
+    group_by: { field: status, label: Status }
+    metrics:
+      - { label: Goals,            expr: "count()" }
+      - { label: Average progress, expr: "avg(progress)" }
+
+  goals_late:
+    title: Goals past their target date
+    table: goals
+    filter: "is_late"
+    group_by: { field: owner.name, label: Owner }
+    metrics:
+      - { label: Goals, expr: "count()" }
+
+  done_this_week:
+    title: Finished in the last 7 days
+    table: tasks
+    filter: "status == 'done' && done_on != null && days_between(done_on, today()) <= 7"
+    group_by: { field: assignee.name, label: Person }
+    metrics:
+      - { label: Finished, expr: "count()" }
 
 dashboard:
+  title: Team overview
   cards:
-    - { label: Appointments, report: by_service, metric: Appointments, agg: sum, icon: calendar-event, color: cyan }
-  charts: [by_service]
+    - { label: Due today,          report: due_today,      metric: Tasks,            agg: sum, icon: sun,            color: teal }
+    - { label: Overdue tasks,      report: overdue_tasks,  metric: Tasks,            agg: sum, icon: alert-triangle, color: red }
+    - { label: Finished this week, report: done_this_week, metric: Finished,         agg: sum, icon: check,          color: green }
+    - { label: Running goals,      report: goals_running,  metric: Goals,            agg: sum, icon: target,         color: indigo }
+    - { label: Average progress %, report: goals_running,  metric: Average progress, agg: avg, icon: chart-bar,      color: grape }
+    - { label: Goals past target,  report: goals_late,     metric: Goals,            agg: sum, icon: clock,          color: orange }
+  charts: [goal_progress, done_by_week, open_by_person, category_progress]
+
+guide:
+  intro: "Short, step-by-step help. Press ? at the top of any page for the help about that page."
+  sections:
+    - title: Every day
+      icon: sun
+      topics:
+        - id: my_day
+          title: Work through your day
+          summary: "The page the app opens on: what is due today or late, and what you finished today."
+          pages: [tasks]
+          steps:
+            - "Open **Tasks**. It opens on the **My day** tab: your tasks that are due today or already late, and the ones you finished today."
+            - "Press **Done** at the end of a row when the task is finished. It stays on the list for the rest of the day, marked Done."
+            - "Click a row to open the task - to read its notes, change the due date, or press **Start** when you begin working on it."
+            - "**Team today** shows the same for everybody. **Overdue**, **Next 7 days** and **My open tasks** are the other everyday tabs."
+          tips:
+            - "A task counts as today's when its **Due Date** is today or earlier and it is still open. To do something today, give it today's date."
+            - "Pressed Done by mistake? Open the task and press **Reopen**."
+            - "**Default view** saves the tab and filters you are on as the way this list opens for you."
+
+        - id: add_task
+          title: Add a task
+          summary: "Every task belongs to a goal and has a size."
+          pages: [tasks]
+          roles: [manager, member]
+          steps:
+            - "On **Tasks**, press **New**."
+            - "Write the **Title** - what has to be done, starting with a verb."
+            - "Pick the **Goal** it belongs to. Only running goals can take new tasks."
+            - "Pick the **Assignee**. Leave it empty and the task is yours."
+            - "Set the **Due Date**, the **Priority**, and the **Size** from 1 (small) to 5 (large)."
+            - "Press **Save**, or **Save & new** to write the next one straight away."
+          tips:
+            - "**Size** is how much of the goal the task is. A goal's progress is the size of its finished tasks over the size of all of them, so one large task moves it more than one small one."
+            - "The person you assign a task to gets a notification."
+
+        - id: finish_task
+          title: Finish, reopen or cancel a task
+          summary: "The buttons at the top of a task."
+          pages: [tasks]
+          roles: [manager, member]
+          steps:
+            - "Open the task."
+            - "**Start** moves it to In progress, **Done** finishes it. The day it was finished is kept in **Finished on**."
+            - "**Reopen** puts a finished task back in To do. **Back to to-do** does the same for one in progress."
+            - "**Cancel task** is for work that will not be done. A cancelled task no longer counts in its goal's progress; **Restore** brings it back."
+          tips:
+            - "Cancel rather than delete: the goal keeps its history, and the task can be restored."
+
+        - id: task_board
+          title: Move tasks on the board
+          summary: "To do, In progress and Done as columns."
+          pages: ["board:tasks"]
+          steps:
+            - "Open **Task board**. It shows every open task and what was finished in the last week."
+            - "Drag a card to another column to move the task, or press **Done** on the card."
+            - "The tabs and **Filters** work as on the list: **My open tasks** for your own board, or filter by **Goal** for the board of one goal."
+            - "**List** and **Calendar** show the same tasks, filtered the same way."
+          tips:
+            - "A move the rules do not allow snaps back and says why."
+            - "On a phone, tap a card to open the task and use its buttons."
+
+        - id: task_calendar
+          title: See what is due when
+          summary: "Tasks on a month, by due date."
+          pages: ["calendar:tasks"]
+          steps:
+            - "Open **Calendar**. Each task sits on its due date; the colour is its status."
+            - "Move between months with the arrows; **Today** comes back to this month."
+            - "Use **Filters** to see one person's or one goal's month."
+            - "Click a task to open it."
+
+    - title: Goals
+      icon: target
+      topics:
+        - id: new_goal
+          title: Set a goal
+          summary: "Goals come first; tasks are how they get done."
+          pages: [goals]
+          roles: [manager, member]
+          steps:
+            - "Open **Goals** and press **New**."
+            - "Write the **Goal** as an outcome - \"Launch the new website\", not \"Website\"."
+            - "Pick its **Category** and its **Owner** - the one person who answers for it."
+            - "Set the **Target Date** and, in **Description**, why it matters."
+            - "Press **Save**, then add its tasks: on **Tasks** press **New** and pick this goal."
+          tips:
+            - "A goal starts as Active. Make it **Planned** with **Back to planned** if work has not begun."
+
+        - id: goal_progress
+          title: Read a goal's progress
+          summary: "The percentage, and what is behind it."
+          pages: [goals]
+          steps:
+            - "Open **Goals**. The list opens on **Running** goals, each with its progress bar and the number of open tasks."
+            - "Click a goal for its page: progress at the top, the plan, the task counts, and its tasks underneath."
+            - "**Open in Tasks** above the task table opens the goal's tasks on the task list - and from there **Board** shows them as a board."
+          tips:
+            - "Progress is the size of the finished tasks over the size of all the goal's tasks. Cancelled tasks are left out."
+            - "**Past target date** lists the running goals whose date has gone by. **My goals** are the ones you own."
+
+        - id: goal_board
+          title: Move goals on the goal board
+          summary: "Planned, Active, Achieved and Dropped as columns."
+          pages: ["board:goals"]
+          steps:
+            - "Open **Goal board**. Each card shows the goal's progress, owner and target date."
+            - "Drag a card to **Active** to start a planned goal, or to **Achieved** when it is done."
+            - "Click a card to open the goal."
+
+        - id: achieve_goal
+          title: Achieve, drop or reopen a goal
+          summary: "Closing a goal properly."
+          pages: [goals]
+          roles: [manager, member]
+          steps:
+            - "Open the goal."
+            - "**Mark achieved** closes it and keeps the date. It is refused while the goal has open tasks: finish or cancel them first."
+            - "**Drop** is for a goal that will not be pursued. **Reopen** brings an achieved or dropped goal back to Active."
+          tips:
+            - "New tasks cannot be added to an achieved or dropped goal. Reopen it first."
+
+        - id: categories
+          title: Keep the categories
+          summary: "The areas goals are grouped by."
+          pages: [categories]
+          steps:
+            - "Open **Categories**. Each shows how many of its goals are running and achieved."
+            - "Click one to see its goals and their progress."
+            - "**New** adds a category; **Edit** renames one."
+          tips:
+            - "Reports > **Progress by category** compares them."
+
+    - title: The team
+      icon: users
+      topics:
+        - id: assign_task
+          title: Hand a task to somebody
+          summary: "Changing who does it."
+          pages: [tasks]
+          roles: [manager, member]
+          steps:
+            - "Open the task and change **Assignee**."
+            - "Press **Save**. The new person gets a notification, and the task moves to their My day when it is due."
+
+        - id: reminders
+          title: Reminders
+          summary: "The bell at the top."
+          pages: [notifications]
+          steps:
+            - "The bell shows what is new for you: a task handed to you, a task due today or tomorrow, a task that is overdue."
+            - "A goal's owner is told when its target date is a week away, and when it has passed."
+            - "Click a reminder to open the task or the goal."
+          tips:
+            - "Reminders for due and overdue tasks come once a day, for goals once a week."
+
+        - id: overview
+          title: See how the team is doing
+          summary: "The dashboard and the reports."
+          pages: [dashboard, reports]
+          steps:
+            - "**Dashboard** shows today's numbers: tasks due today, overdue, finished this week, running goals and their average progress."
+            - "**Reports** has the detail: open and overdue tasks by person, tasks finished per week and by person, progress of every running goal and by category."
+            - "Most reports can be narrowed by date, goal or person, and exported."
+
+        - id: find_your_way
+          title: Find your way around
+          summary: "The menu, search and help - the things on every page."
+          pages: [settings]
+          steps:
+            - "The menu on the side lists everything you may open. On a phone, open it with the menu button at the top."
+            - "Press **Ctrl K** (or the search box at the top) to jump to a page or find a task or a goal by name."
+            - "Press **?** at the top of any page to read how that page works."
+          tips:
+            - "Dark mode and the look of the app are in **Settings > Preferences**. They only change your own screen."
+            - "What you can do depends on your role: a viewer reads everything and changes nothing."
