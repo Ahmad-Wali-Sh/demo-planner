@@ -25,30 +25,81 @@ const router = express.Router();
 // the table's own ?q= runs over.
 const TARGETS = [
   {
-    table: "categories",
-    title: "Categories",
-    labelExpr: "name",
-    columns: ["name"],
+    table: "areas",
+    title: "Areas",
+    labelExpr: "((COALESCE(CAST((SELECT pillars.name FROM pillars WHERE pillars.id = areas.pillar_id) AS TEXT), '') || COALESCE(CAST(' · ' AS TEXT), '') || COALESCE(CAST(areas.name AS TEXT), '')))",
+    subtitleExpr: "name",
+    columns: ["name", "(SELECT name FROM pillars WHERE id = areas.pillar_id)"],
     companyScoped: false,
+    ownerColumn: "owner_id",
 
   },
   {
-    table: "goals",
-    title: "Goals",
+    table: "notes",
+    title: "Notes",
     labelExpr: "title",
-    subtitleExpr: "(SELECT name FROM categories WHERE id = goals.category_id)",
-    columns: ["title", "(SELECT name FROM categories WHERE id = goals.category_id)"],
+    subtitleExpr: "body",
+    columns: ["title", "body"],
     companyScoped: false,
+    ownerColumn: "owner_id",
+
+  },
+  {
+    table: "pillars",
+    title: "Pillars",
+    labelExpr: "name",
+    columns: ["name"],
+    companyScoped: false,
+    ownerColumn: "owner_id",
+
+  },
+  {
+    table: "projects",
+    title: "Projects",
+    labelExpr: "name",
+    subtitleExpr: "next_action",
+    columns: ["name", "next_action", "(SELECT name FROM pillars WHERE id = projects.pillar_id)"],
+    companyScoped: false,
+    ownerColumn: "owner_id",
+
+  },
+  {
+    table: "target_weeks",
+    title: "Target Weeks",
+    labelExpr: "name",
+    subtitleExpr: "(SELECT name FROM pillars WHERE id = target_weeks.pillar_id)",
+    columns: ["name", "(SELECT name FROM pillars WHERE id = target_weeks.pillar_id)"],
+    companyScoped: false,
+    ownerColumn: "owner_id",
+
+  },
+  {
+    table: "targets",
+    title: "Targets",
+    labelExpr: "name",
+    subtitleExpr: "(SELECT name FROM pillars WHERE id = targets.pillar_id)",
+    columns: ["name", "(SELECT name FROM pillars WHERE id = targets.pillar_id)"],
+    companyScoped: false,
+    ownerColumn: "owner_id",
+
+  },
+  {
+    table: "task_templates",
+    title: "Task Templates",
+    labelExpr: "title",
+    columns: ["title"],
+    companyScoped: false,
+    ownerColumn: "owner_id",
 
   },
   {
     table: "tasks",
     title: "Tasks",
     labelExpr: "title",
-    subtitleExpr: "(SELECT title FROM goals WHERE id = tasks.goal_id)",
-    columns: ["title", "(SELECT title FROM goals WHERE id = tasks.goal_id)"],
+    subtitleExpr: "notes",
+    columns: ["title", "notes", "(SELECT name FROM projects WHERE id = tasks.project_id)"],
     companyScoped: false,
-    ownerColumn: "creator_id",
+    ownerColumn: "owner_id",
 
   },
 ];

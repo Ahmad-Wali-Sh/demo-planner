@@ -20,7 +20,6 @@ const {
   stringValue,
 } = require('../list.js');
 const { EXPORT_ROW_LIMIT, sendExport } = require('../export.js');
-const { raise: raiseNotification } = require('../notifications.js');
 const { dbErrorMessage } = require('../constraints.js');
 const { levelFor } = require('../permissions.js');
 
@@ -37,13 +36,13 @@ function need(row, table, relation) {
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "done_on", "due_date", "notes", "priority", "status", "title", "weight", "assignee_id", "creator_id", "goal_id", "created_at", "updated_at", "(CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((((CASE ((((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.done_on IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST(tasks.done_on AS TIMESTAMP))) / 86400) AS INTEGER) <= 7) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS current", "CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) AS days_left", "(CASE WHEN (((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END) AS done_n", "(CASE WHEN (((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN tasks.weight ELSE 0 END) AS done_weight", "(CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_open", "(CASE WHEN (((CASE ((((CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) < 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END) AS late_n", "(CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE 1 END) AS live_n", "(CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE tasks.weight END) AS live_weight", "(CASE WHEN (((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END) AS open_n", "(CASE ((((CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) < 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS overdue", "(CASE ((((CASE ((((CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) <= 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((((CASE ((((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.done_on IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST(tasks.done_on AS TIMESTAMP))) / 86400) AS INTEGER) = 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS today", "(CASE ((((CASE ((((CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) >= 1) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) <= 7) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS upcoming", "(SELECT users.name FROM users WHERE users.id = tasks.assignee_id) AS assignee_label", "(SELECT users.name FROM users WHERE users.id = tasks.creator_id) AS creator_label", "(SELECT goals.title FROM goals WHERE goals.id = tasks.goal_id) AS goal_label"];
-const WRITABLE_COLUMNS = ["done_on", "due_date", "notes", "priority", "status", "title", "weight", "assignee_id", "creator_id", "goal_id"];
+const SELECT_COLUMNS = ["id", "completed_at", "completed_on", "due_date", "estimate", "notes", "priority", "status", "title", "area_id", "owner_id", "pillar_id", "project_id", "target_id", "template_id", "created_at", "updated_at", "(CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 'completed' ELSE (CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 'cancelled' ELSE NULL END) END) AS closed", "CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) AS days_left", "(CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END) AS done_n", "(CASE WHEN (((CASE ((((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD') = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END) AS done_this_week_n", "to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD') AS done_week", "(CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'in_progress') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_open", "(CASE WHEN (((CASE ((((CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'in_progress') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date < to_char(CURRENT_DATE, 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END) AS late_n", "(CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE 1 END) AS live_n", "(CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'in_progress') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS no_date", "(CASE WHEN (((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'in_progress') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END) AS open_n", "(CASE ((((CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'in_progress') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date < to_char(CURRENT_DATE, 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS overdue", "to_char(CAST(tasks.due_date AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD') AS plan_week", "(CASE ((((CASE (tasks.status <> 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE ((((CASE (to_char(CAST(tasks.due_date AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD') = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD') = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS this_week", "(CASE ((((CASE ((((CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'in_progress') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date <= to_char(CURRENT_DATE, 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.completed_on = to_char(CURRENT_DATE, 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS today", "(CASE ((((CASE ((((CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'in_progress') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date > to_char(CURRENT_DATE, 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) <= 7) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS upcoming", "(SELECT ((COALESCE(CAST((SELECT pillars.name FROM pillars WHERE pillars.id = areas.pillar_id) AS TEXT), '') || COALESCE(CAST(' · ' AS TEXT), '') || COALESCE(CAST(areas.name AS TEXT), ''))) FROM areas WHERE areas.id = tasks.area_id) AS area_label", "(SELECT users.name FROM users WHERE users.id = tasks.owner_id) AS owner_label", "(SELECT pillars.name FROM pillars WHERE pillars.id = tasks.pillar_id) AS pillar_label", "(SELECT projects.name FROM projects WHERE projects.id = tasks.project_id) AS project_label", "(SELECT targets.name FROM targets WHERE targets.id = tasks.target_id) AS target_label", "(SELECT task_templates.title FROM task_templates WHERE task_templates.id = tasks.template_id) AS template_label"];
+const WRITABLE_COLUMNS = ["completed_at", "completed_on", "due_date", "estimate", "notes", "priority", "status", "title", "area_id", "owner_id", "pillar_id", "project_id", "target_id", "template_id"];
 
 // Optional text an untouched input sent as "" is stored as NULL: "" is a
 // value, and two records without a phone would otherwise collide on a
 // unique phone column.
-const BLANK_IS_NULL = ["done_on", "due_date", "notes"];
+const BLANK_IS_NULL = ["completed_at", "completed_on", "due_date", "estimate", "notes"];
 function blanksToNull(body) {
   for (const c of BLANK_IS_NULL) {
     if (typeof body[c] === 'string' && body[c].trim() === '') body[c] = null;
@@ -60,9 +59,8 @@ function blanksToNull(body) {
 // column that caused it. Filling them in first means the row the
 // actions see is the row that is about to be written.
 const COLUMN_DEFAULTS = {
-  priority: "normal",
+  priority: "medium",
   status: "todo",
-  weight: 1,
 };
 
 function applyDefaults(row) {
@@ -74,8 +72,8 @@ function applyDefaults(row) {
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "done_on", "due_date", "notes", "priority", "status", "title", "weight", "assignee_id", "creator_id", "goal_id", "created_at", "updated_at", "current", "days_left", "done_n", "done_weight", "is_open", "late_n", "live_n", "live_weight", "open_n", "overdue", "today", "upcoming", "assignee_label", "creator_label", "goal_label"]);
-const SEARCH_COLUMNS = ["title", "goal_label"];
+const SORTABLE_KEYS = new Set(["id", "completed_at", "completed_on", "due_date", "estimate", "notes", "priority", "status", "title", "area_id", "owner_id", "pillar_id", "project_id", "target_id", "template_id", "created_at", "updated_at", "closed", "days_left", "done_n", "done_this_week_n", "done_week", "is_open", "late_n", "live_n", "no_date", "open_n", "overdue", "plan_week", "this_week", "today", "upcoming", "area_label", "owner_label", "pillar_label", "project_label", "target_label", "template_label"]);
+const SEARCH_COLUMNS = ["title", "notes", "project_label"];
 const DEFAULT_SORT = "due_date";
 const DEFAULT_DIR = "asc";
 
@@ -83,8 +81,34 @@ const DEFAULT_DIR = "asc";
 // rather than a no-op, so a typo'd filter never silently returns
 // unfiltered data. A table that declares no filters accepts no ?f[...]
 // at all - the empty set is a rule, not an absence of one.
-const FILTER_FIELDS = new Set(["due_date", "status", "goal", "assignee", "priority", "due_date", "today", "overdue", "upcoming", "is_open", "current"]);
+const FILTER_FIELDS = new Set(["due_date", "status", "priority", "pillar", "project", "area", "target", "due_date", "completed_on", "today", "upcoming", "this_week", "overdue", "no_date", "is_open"]);
 const SELECT_SQL = `SELECT ${SELECT_COLUMNS.join(', ')} FROM tasks`;
+
+// What this row points at in a private table has to be the writer's own.
+// The pickers only offer their own rows; an API client could name any id.
+async function crossOwner(body, userId) {
+  if (body.area_id !== undefined && body.area_id !== null && body.area_id !== '') {
+    const row = await db.get('SELECT owner_id AS owner FROM areas WHERE id = ?', [body.area_id]);
+    if (!row || Number(row.owner) !== Number(userId)) return 'that Area no longer exists';
+  }
+  if (body.pillar_id !== undefined && body.pillar_id !== null && body.pillar_id !== '') {
+    const row = await db.get('SELECT owner_id AS owner FROM pillars WHERE id = ?', [body.pillar_id]);
+    if (!row || Number(row.owner) !== Number(userId)) return 'that Pillar no longer exists';
+  }
+  if (body.project_id !== undefined && body.project_id !== null && body.project_id !== '') {
+    const row = await db.get('SELECT owner_id AS owner FROM projects WHERE id = ?', [body.project_id]);
+    if (!row || Number(row.owner) !== Number(userId)) return 'that Project no longer exists';
+  }
+  if (body.target_id !== undefined && body.target_id !== null && body.target_id !== '') {
+    const row = await db.get('SELECT owner_id AS owner FROM targets WHERE id = ?', [body.target_id]);
+    if (!row || Number(row.owner) !== Number(userId)) return 'that Target no longer exists';
+  }
+  if (body.template_id !== undefined && body.template_id !== null && body.template_id !== '') {
+    const row = await db.get('SELECT owner_id AS owner FROM task_templates WHERE id = ?', [body.template_id]);
+    if (!row || Number(row.owner) !== Number(userId)) return 'that Template no longer exists';
+  }
+  return null;
+}
 
 
 const DELETE_SQL = `DELETE FROM tasks WHERE id = ?`;
@@ -119,7 +143,7 @@ function buildListQuery(req, level) {
   // and no export, print or report can either.
   const innerWhere = [];
   if (level === 'own') {
-    innerWhere.push(`creator_id = ?`);
+    innerWhere.push(`owner_id = ?`);
     innerParams.push(req.user.id);
   }
   const innerSQL = SELECT_SQL + (innerWhere.length ? ` WHERE ${innerWhere.join(' AND ')}` : '');
@@ -151,18 +175,26 @@ function buildListQuery(req, level) {
       where.push(`status IN (${values.map(() => '?').join(', ')})`);
       whereParams.push(...values);
     }
-    if (present(f['goal'])) {
-      where.push('goal_id = ?');
-      whereParams.push(numberValue(f['goal'], 'goal'));
+    if (present(f['priority']?.in)) {
+      const values = listValue(f['priority'].in, 'priority').map((v) => stringValue(v, 'priority'));
+      where.push(`priority IN (${values.map(() => '?').join(', ')})`);
+      whereParams.push(...values);
     }
-    if (present(f['assignee'])) {
-      where.push('assignee_id = ?');
-      // "me" is whoever is asking: the session's id, never one a request names.
-      whereParams.push(f['assignee'] === 'me' ? req.user.id : numberValue(f['assignee'], 'assignee'));
+    if (present(f['pillar'])) {
+      where.push('pillar_id = ?');
+      whereParams.push(numberValue(f['pillar'], 'pillar'));
     }
-    if (present(f['priority'])) {
-      where.push('priority = ?');
-      whereParams.push(stringValue(f['priority'], 'priority'));
+    if (present(f['project'])) {
+      where.push('project_id = ?');
+      whereParams.push(numberValue(f['project'], 'project'));
+    }
+    if (present(f['area'])) {
+      where.push('area_id = ?');
+      whereParams.push(numberValue(f['area'], 'area'));
+    }
+    if (present(f['target'])) {
+      where.push('target_id = ?');
+      whereParams.push(numberValue(f['target'], 'target'));
     }
     // Dates are stored as ISO text, so these are string comparisons -
     // which is precisely why ISO is the storage format.
@@ -174,25 +206,39 @@ function buildListQuery(req, level) {
       where.push('due_date <= ?');
       whereParams.push(stringValue(f['due_date'].to, 'due_date.to'));
     }
+    // Dates are stored as ISO text, so these are string comparisons -
+    // which is precisely why ISO is the storage format.
+    if (present(f['completed_on']?.from)) {
+      where.push('completed_on >= ?');
+      whereParams.push(stringValue(f['completed_on'].from, 'completed_on.from'));
+    }
+    if (present(f['completed_on']?.to)) {
+      where.push('completed_on <= ?');
+      whereParams.push(stringValue(f['completed_on'].to, 'completed_on.to'));
+    }
     if (present(f['today'])) {
       where.push('today = ?');
       whereParams.push(booleanValue(f['today'], 'today'));
-    }
-    if (present(f['overdue'])) {
-      where.push('overdue = ?');
-      whereParams.push(booleanValue(f['overdue'], 'overdue'));
     }
     if (present(f['upcoming'])) {
       where.push('upcoming = ?');
       whereParams.push(booleanValue(f['upcoming'], 'upcoming'));
     }
+    if (present(f['this_week'])) {
+      where.push('this_week = ?');
+      whereParams.push(booleanValue(f['this_week'], 'this_week'));
+    }
+    if (present(f['overdue'])) {
+      where.push('overdue = ?');
+      whereParams.push(booleanValue(f['overdue'], 'overdue'));
+    }
+    if (present(f['no_date'])) {
+      where.push('no_date = ?');
+      whereParams.push(booleanValue(f['no_date'], 'no_date'));
+    }
     if (present(f['is_open'])) {
       where.push('is_open = ?');
       whereParams.push(booleanValue(f['is_open'], 'is_open'));
-    }
-    if (present(f['current'])) {
-      where.push('current = ?');
-      whereParams.push(booleanValue(f['current'], 'current'));
     }
   }
 
@@ -239,10 +285,10 @@ router.get('/', async (req, res) => {
 // in the same order as the screen.
 const EXPORT_COLUMNS = [
   { key: "title", label: "Title", kind: "string" },
-  { key: "goal_label", label: "Goal", kind: "string" },
-  { key: "assignee_label", label: "Assignee", kind: "string" },
   { key: "priority", label: "Priority", kind: "enum" },
   { key: "due_date", label: "Due Date", kind: "date" },
+  { key: "pillar_label", label: "Pillar", kind: "string" },
+  { key: "project_label", label: "Project", kind: "string" },
   { key: "status", label: "Status", kind: "enum" },
 ];
 
@@ -299,7 +345,7 @@ router.get('/:id', async (req, res) => {
   const params = [req.params.id];
   let sql = `${SELECT_SQL} WHERE id = ?`;
   if (level === 'own') {
-    sql += ` AND creator_id = ?`;
+    sql += ` AND owner_id = ?`;
     params.push(req.user.id);
   }
   const row = await db.get(sql, params);
@@ -316,7 +362,11 @@ router.post('/', async (req, res) => {
   // A record's owner is always the user who created it, never a value
   // the client gets to submit - otherwise "own" permissions would mean
   // nothing.
-  body['creator_id'] = req.user.id;
+  body['owner_id'] = req.user.id;
+  {
+    const wrong = await crossOwner(body, req.user.id);
+    if (wrong) return res.status(400).json({ error: wrong });
+  }
   // Built from whatever `body` holds at the moment it is called, not
   // from a snapshot taken earlier. That matters once sequences are in
   // play: the number is allocated inside the transaction, a line above
@@ -340,13 +390,9 @@ router.post('/', async (req, res) => {
     // wait for insertRow() to fill them.
     applyDefaults(body);
     const newRow = body;
-    const goal = newRow?.goal_id == null ? null : await db.get('SELECT * FROM goals WHERE id = ?', [newRow.goal_id]);
-    if (!((newRow.goal_id != null))) {
-      throw new Error("Pick the goal this task belongs to.");
-    }
-    if (!(((need(goal, "tasks", "goal").status === "planned") || (need(goal, "tasks", "goal").status === "active")))) {
-      throw new Error("That goal is finished. Reopen it, or pick a running goal.");
-    }
+    const area = newRow?.area_id == null ? null : await db.get('SELECT * FROM areas WHERE id = ?', [newRow.area_id]);
+    const project = newRow?.project_id == null ? null : await db.get('SELECT * FROM projects WHERE id = ?', [newRow.project_id]);
+    const target = newRow?.target_id == null ? null : await db.get('SELECT * FROM targets WHERE id = ?', [newRow.target_id]);
     const txn = async () => {
     return db.tx(async () => {
       const info = await insertRow();
@@ -357,18 +403,10 @@ router.post('/', async (req, res) => {
       // `new.id` is undefined and the write it feeds silently addresses
       // no row at all.
       newRow.id = info.lastInsertRowid;
-      if ((newRow.assignee_id == null)) await db.run("UPDATE tasks SET assignee_id = CAST(? AS INTEGER) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [req.user.id, newRow.id]);
-      if ((newRow.status === "done")) await db.run("UPDATE tasks SET done_on = to_char(CURRENT_DATE, 'YYYY-MM-DD') WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.id]);
-      if (((newRow.assignee_id != null) && (newRow.assignee_id !== req.user.id))) await raiseNotification({
-        title: ["New task for you: ", newRow.title].join(''),
-        body: ["Goal: ", need(goal, "tasks", "goal").title].join(''),
-        level: "info",
-        link: "tasks",
-        linkId: newRow.id,
-        // A role or a person, never both - the table's CHECK says so
-        // too, so a change here that got it wrong would fail loudly.
-        to: { user: newRow.assignee_id },
-      });
+      if (((newRow.pillar_id == null) && (newRow.area_id != null))) await db.run("UPDATE tasks SET pillar_id = CAST(? AS INTEGER) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(area, "tasks", "area").pillar_id, newRow.id]);
+      if ((((newRow.pillar_id == null) && (newRow.area_id == null)) && (newRow.project_id != null))) await db.run("UPDATE tasks SET pillar_id = CAST(? AS INTEGER) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(project, "tasks", "project").pillar_id, newRow.id]);
+      if (((((newRow.pillar_id == null) && (newRow.area_id == null)) && (newRow.project_id == null)) && (newRow.target_id != null))) await db.run("UPDATE tasks SET pillar_id = CAST(? AS INTEGER) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(target, "tasks", "target").pillar_id, newRow.id]);
+      if ((newRow.status === "completed")) await db.run("UPDATE tasks SET completed_at = to_char(LOCALTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS'), completed_on = to_char(CURRENT_DATE, 'YYYY-MM-DD') WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.id]);
       return info;
     });
   };
@@ -390,12 +428,11 @@ router.put('/:id', async (req, res) => {
   blanksToNull(body);
   // Ownership is assigned once at creation and never reassigned through
   // the generic update route.
-  delete body['creator_id'];
-  // The state moves through POST /:id/transition and nowhere else. A PUT
-  // carrying it would skip every guard and role the machine declares -
-  // the form disables the field, and this is the half a client cannot
-  // talk its way past.
-  delete body['status'];
+  delete body['owner_id'];
+  {
+    const wrong = await crossOwner(body, req.user.id);
+    if (wrong) return res.status(400).json({ error: wrong });
+  }
   const fields = WRITABLE_COLUMNS.filter((c) => body[c] !== undefined);
   if (fields.length === 0) {
     return res.status(400).json({ error: 'no writable fields provided' });
@@ -410,31 +447,21 @@ router.put('/:id', async (req, res) => {
     const fetchParams = [req.params.id];
     let fetchSql = `SELECT * FROM tasks WHERE id = ?`;
     if (level === 'own') {
-      fetchSql += ` AND creator_id = ?`;
+      fetchSql += ` AND owner_id = ?`;
       fetchParams.push(req.user.id);
     }
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'tasks not found' });
     let newRow = { ...oldRow, ...body };
-    const goal = newRow?.goal_id == null ? null : await db.get('SELECT * FROM goals WHERE id = ?', [newRow.goal_id]);
-    if (!((newRow.goal_id != null))) {
-      throw new Error("Pick the goal this task belongs to.");
-    }
+    const area = newRow?.area_id == null ? null : await db.get('SELECT * FROM areas WHERE id = ?', [newRow.area_id]);
+    const project = newRow?.project_id == null ? null : await db.get('SELECT * FROM projects WHERE id = ?', [newRow.project_id]);
     const txn = async () => {
     return db.tx(async () => {
       const info = await db.run(`UPDATE tasks SET ${assignments} WHERE id = ?`, [...values, req.params.id]);
-      if (((newRow.status === "done") && (oldRow.status !== "done"))) await db.run("UPDATE tasks SET done_on = to_char(CURRENT_DATE, 'YYYY-MM-DD') WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.id]);
-      if (((newRow.status !== "done") && (oldRow.status === "done"))) await db.run("UPDATE tasks SET done_on = NULL WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.id]);
-      if ((((newRow.assignee_id != null) && (newRow.assignee_id !== oldRow.assignee_id)) && (newRow.assignee_id !== req.user.id))) await raiseNotification({
-        title: ["Task handed to you: ", newRow.title].join(''),
-        body: ["Goal: ", need(goal, "tasks", "goal").title].join(''),
-        level: "info",
-        link: "tasks",
-        linkId: newRow.id,
-        // A role or a person, never both - the table's CHECK says so
-        // too, so a change here that got it wrong would fail loudly.
-        to: { user: newRow.assignee_id },
-      });
+      if (((newRow.pillar_id == null) && (newRow.area_id != null))) await db.run("UPDATE tasks SET pillar_id = CAST(? AS INTEGER) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(area, "tasks", "area").pillar_id, newRow.id]);
+      if ((((newRow.pillar_id == null) && (newRow.area_id == null)) && (newRow.project_id != null))) await db.run("UPDATE tasks SET pillar_id = CAST(? AS INTEGER) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(project, "tasks", "project").pillar_id, newRow.id]);
+      if (((newRow.status === "completed") && (oldRow.status !== "completed"))) await db.run("UPDATE tasks SET completed_at = to_char(LOCALTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS'), completed_on = to_char(CURRENT_DATE, 'YYYY-MM-DD') WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.id]);
+      if (((newRow.status !== "completed") && (oldRow.status === "completed"))) await db.run("UPDATE tasks SET completed_at = NULL, completed_on = NULL WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.id]);
       return info;
     });
   };
@@ -456,7 +483,7 @@ router.delete('/:id', async (req, res) => {
     const params = deleteParams(req.params.id);
     let sql = DELETE_SQL;
     if (level === 'own') {
-      sql += ` AND creator_id = ?`;
+      sql += ` AND owner_id = ?`;
       params.push(req.user.id);
     }
     const info = await db.run(sql, params);
@@ -465,150 +492,6 @@ router.delete('/:id', async (req, res) => {
   } catch (err) {
     // Usually a foreign key: something still refers to this row.
     res.status(409).json({ error: dbErrorMessage(err, 'delete') });
-
-  }
-});
-
-// The compiled state machine. A move that is not in this list cannot be
-// made through this endpoint - which is the entire point of declaring
-// one. The board and the form both read the same list to decide which
-// buttons to draw, so what is offered and what is allowed cannot drift.
-const TRANSITIONS = [
-  {
-    from: "todo",
-    to: "doing",
-    label: "Start",
-  },
-  {
-    from: "todo",
-    to: "done",
-    label: "Done",
-  },
-  {
-    from: "doing",
-    to: "done",
-    label: "Done",
-  },
-  {
-    from: "doing",
-    to: "todo",
-    label: "Back to to-do",
-  },
-  {
-    from: "done",
-    to: "todo",
-    label: "Reopen",
-  },
-  {
-    from: "todo",
-    to: "cancelled",
-    label: "Cancel task",
-  },
-  {
-    from: "doing",
-    to: "cancelled",
-    label: "Cancel task",
-  },
-  {
-    from: "cancelled",
-    to: "todo",
-    label: "Restore",
-  },
-];
-
-// POST /tasks/:id/transition   { "to": "<state>" }
-//
-// Deliberately NOT a PUT of the whole record with one field changed. A
-// transition is a different question from an edit - "may this record
-// move from here to there", not "may this field be written" - and the
-// answer depends on where the record currently is, which a PUT has no
-// way to check.
-//
-// It writes through the same UPDATE the form would, so on_update actions
-// fire exactly as they would from an ordinary save.
-router.post('/:id/transition', async (req, res) => {
-  // The table's own update permission is the floor. A role that cannot
-  // update this table cannot move its records either, whatever the
-  // transition's own roles: list says.
-  const level = permissionLevel('update', req.user.role);
-  if (level === 'false') return res.status(403).json({ error: 'forbidden' });
-
-  const to = req.body?.to;
-  if (typeof to !== 'string' || to === '') {
-    return res.status(400).json({ error: 'a transition needs a "to" state' });
-  }
-
-  // Fetched with SELECT_SQL rather than SELECT *, so a guard can read a
-  // computed field: "an order cannot be marked paid while its total is
-  // zero" is the kind of rule worth having, and total is not a column.
-  const params = [req.params.id];
-  let sql = `${SELECT_SQL} WHERE id = ?`;
-  if (level === 'own') {
-    sql += ` AND creator_id = ?`;
-    params.push(req.user.id);
-  }
-  const record = await db.get(sql, params);
-  if (!record) return res.status(404).json({ error: 'tasks not found' });
-
-  const from = String(record.status);
-  const move = TRANSITIONS.find((t) => (t.from === from || t.from === '*') && t.to === to);
-  if (!move) {
-    // Naming the legal moves turns a dead end into a usable error - and
-    // it is safe to name them, because they are compiled into this file
-    // and are the same for every caller.
-    const legal = TRANSITIONS.filter((t) => t.from === from || t.from === '*').map((t) => t.to);
-    return res.status(400).json({
-      error: legal.length
-        ? `cannot move from "${from}" to "${to}"; from here you can go to ${legal.map((s) => `"${s}"`).join(', ')}`
-        : `"${from}" is a final state`,
-    });
-  }
-  const values = {};
-  const setSql = ['status = ?', ...Object.keys(values).map((k) => `${k} = ?`)].join(', ');
-  const setParams = [to, ...Object.values(values)];
-
-  try {
-    // A transition is a user write, so the table's on_update actions
-    // fire - the same ones a save from the form would fire, seeing the
-    // same before and after.
-    //
-    // Fetched with SELECT_SQL when those actions read a computed field,
-    // for the reason the PUT path does the same: a document-level
-    // posting - one journal entry for a whole invoice, from a total
-    // that only exists as an aggregate - is written from exactly here,
-    // and a SELECT * would hand it an undefined total that `?? 0`
-    // quietly turns into zero.
-    const oldRow = await db.get(`SELECT * FROM tasks WHERE id = ?`, [req.params.id]);
-    const newRow = { ...oldRow, ...values, status: to };
-    const goal = newRow?.goal_id == null ? null : await db.get('SELECT * FROM goals WHERE id = ?', [newRow.goal_id]);
-    if (!((newRow.goal_id != null))) {
-      throw new Error("Pick the goal this task belongs to.");
-    }
-    const txn = async () => {
-    return db.tx(async () => {
-      await db.run(`UPDATE tasks SET ${setSql} WHERE id = ?`, [...setParams, req.params.id]);
-      if (((newRow.status === "done") && (oldRow.status !== "done"))) await db.run("UPDATE tasks SET done_on = to_char(CURRENT_DATE, 'YYYY-MM-DD') WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.id]);
-      if (((newRow.status !== "done") && (oldRow.status === "done"))) await db.run("UPDATE tasks SET done_on = NULL WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.id]);
-      if ((((newRow.assignee_id != null) && (newRow.assignee_id !== oldRow.assignee_id)) && (newRow.assignee_id !== req.user.id))) await raiseNotification({
-        title: ["Task handed to you: ", newRow.title].join(''),
-        body: ["Goal: ", need(goal, "tasks", "goal").title].join(''),
-        level: "info",
-        link: "tasks",
-        linkId: newRow.id,
-        // A role or a person, never both - the table's CHECK says so
-        // too, so a change here that got it wrong would fail loudly.
-        to: { user: newRow.assignee_id },
-      });
-    });
-  };
-    await txn();
-
-    const row = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
-    res.json(row);
-  } catch (err) {
-    // A constraint failure becomes the sentence the schema implies
-    // rather than SQLite quoting its own source text back at the user.
-    res.status(400).json({ error: dbErrorMessage(err, 'write') });
 
   }
 });

@@ -1,13 +1,30 @@
-# Goal Planner - a goal planner and to-do manager for a small team.
+# Sharify Planner - a personal operating system.
 #
-# Goals come first: a goal belongs to a category, has an owner and a target
-# date, and is made of tasks. Each task has a size (1-5); a goal's progress is
-# the size of its finished tasks over the size of all its tasks (cancelled
-# ones left out). The screen people live on is the task list's "My day" tab:
-# what is due today or late, and what was finished today.
+# One person's week, kept honestly: the tasks of today, the weekly
+# commitments in each area of life ("pillars"), the projects that need
+# attention, and a weekly review that puts the numbers beside a written
+# reflection. Five questions on one screen: what do I do today, am I
+# keeping my weekly commitments, which pillars are moving, which projects
+# need me, and what did this week teach me.
 #
-# A demo: postgres, features.demo, seeded logins, an invented team
-# ("Noor Digital"). demo/activity.py fills it with six weeks of work.
+# Everything is PRIVATE (private: true): every person who has an account
+# sees and changes only their own pillars, tasks, projects, targets, notes
+# and reviews - the administrator included, who only manages the accounts.
+# A new account starts with five pillars (user_seed).
+#
+# Weeks start on SATURDAY. A week is named by its Saturday:
+#   week_of(d) = date_add(d, 0 - days_between('2000-01-01', d) % 7)
+# (1 January 2000 was a Saturday.) Every figure that says "this week" -
+# Home, the targets, the review, the reports - is that one expression, so
+# they cannot disagree. Dates are the server's (Asia/Kabul).
+#
+# Weekly targets: a target (3 workouts a week) makes one row per week
+# (target_weeks) holding that week's quantity, so editing a target never
+# rewrites a past week. A week's progress = the +1s pressed on it + the
+# tasks linked to the target that were completed that week.
+#
+# Recurring tasks: a template makes the next task on its date; one task
+# per template per day (unique), so it never makes the same one twice.
 
 app: planner
 database: postgres
@@ -16,787 +33,1479 @@ features:
   auth: true
   permissions: true
   actions: true
-  notifications: true
   defaults: true
   demo: true
 
 theme:
-  preset: clarity
-  primary: "#4F46E5"
-  secondary: "#F59E0B"
+  preset: graphite
+  primary: "#10B981"
+  secondary: "#64748B"
   radius: md
-  mode: light
-  font: plus-jakarta-sans
+  mode: dark
+  font: inter
+  font_arabic: vazirmatn
 
 ui:
   nav: side
-  style: modern
+  style: minimal
   pickers: open
-  # The app opens on the task list, which opens on its "My day" tab.
-  home: tasks
+  form_children: false
+  open_in: false
+  export: false
   groups:
+    - label: Home
+      icon: home
+      links: [dashboard]
     - label: Today
       icon: sun
       tables: [tasks]
       links: ["board:tasks", "calendar:tasks"]
-    - label: Goals
+    - label: Week
+      icon: calendar-stats
+      tables: [target_weeks, weekly_reviews]
+    - label: Plan
       icon: target
-      tables: [goals, categories]
-      links: ["board:goals"]
+      tables: [projects, notes, pillars, areas, targets, task_templates]
     - label: Overview
       icon: chart-bar
-      links: [dashboard, reports, notifications]
+      links: [reports]
     - label: Setup
       icon: settings
       collapsed: true
       links: [guide, users, settings]
+  tabbar: [dashboard, tasks, "new:tasks", target_weeks, projects]
+
+pwa:
+  name: Sharify Planner
+  short_name: Planner
+  icon: pwa/icon.png
+  theme_color: "#111418"
+  background: "#111418"
+  offline: [tasks, projects, notes, pillars, areas, target_weeks]
 
 settings:
   public: [app_name]
   fields:
-    app_name: { type: string, default: "Goal Planner" }
-    team_name: { type: string, default: "Noor Digital" }
+    app_name: { type: string, default: "Sharify Planner" }
 
 i18n:
   default: en
-  languages: [en]
+  languages: [en, fa]
+  rtl: [fa]
+  week_start: saturday
   strings:
-    tasks:                       { en: Tasks }
-    record.tasks:                { en: task }
-    record.goals:                { en: goal }
-    record.categories:           { en: category }
-    screen.tasks.board:          { en: Task board }
-    screen.tasks.calendar:       { en: Calendar }
-    screen.goals.board:          { en: Goal board }
-    tasks.weight:                { en: Size }
-    tasks.weight.short:          { en: Size }
-    tasks.today:                 { en: Today }
-    tasks.upcoming:              { en: Next 7 days }
-    tasks.is_open:               { en: Open }
-    tasks.current:               { en: Open or just finished }
-    tasks.days_left:             { en: Days left }
-    tasks.done_on:               { en: Finished on }
-    tasks.creator:               { en: Created by }
-    tasks.status.todo:           { en: To do }
-    tasks.status.doing:          { en: In progress }
-    tasks.status.done:           { en: Done }
-    tasks.status.cancelled:      { en: Cancelled }
-    goals.title:                 { en: Goal }
-    goals.progress:              { en: Progress }
-    goals.tasks_total:           { en: Tasks }
-    goals.tasks_open:            { en: Open tasks }
-    goals.tasks_done:            { en: Finished tasks }
-    goals.tasks_late:            { en: Late tasks }
-    goals.is_late:               { en: Past target date }
-    goals.is_running:            { en: Running }
-    goals.days_left:             { en: Days left }
-    goals.achieved_on:           { en: Achieved on }
-    goals.status.planned:        { en: Planned }
-    goals.status.active:         { en: Active }
-    goals.status.achieved:       { en: Achieved }
-    goals.status.dropped:        { en: Dropped }
-    categories.goals_total:      { en: Goals }
-    categories.goals_running:    { en: Running goals }
-    categories.goals_achieved:   { en: Achieved goals }
+    language.en: { en: "English", fa: "English" }
+    language.fa: { en: "دری", fa: "دری" }
+    ui.dashboard: { en: "Home", fa: "خانه" }
+    nav.Home: { en: "Home", fa: "خانه" }
+    nav.Today: { en: "Today", fa: "امروز" }
+    nav.Week: { en: "Week", fa: "هفته" }
+    nav.Plan: { en: "Plan", fa: "برنامه" }
+    nav.Overview: { en: "Overview", fa: "مرور" }
+    nav.Setup: { en: "Setup", fa: "تنظیمات" }
+
+    pillars: { en: "Pillars", fa: "ستون‌ها" }
+    record.pillars: { en: "pillar", fa: "ستون" }
+    pillars.name: { en: "Name", fa: "نام" }
+    pillars.description: { en: "Description", fa: "توضیح" }
+    pillars.color: { en: "Colour", fa: "رنگ" }
+    pillars.color.green: { en: "Green", fa: "سبز" }
+    pillars.color.blue: { en: "Blue", fa: "آبی" }
+    pillars.color.grape: { en: "Purple", fa: "بنفش" }
+    pillars.color.orange: { en: "Orange", fa: "نارنجی" }
+    pillars.color.teal: { en: "Teal", fa: "فیروزه‌ای" }
+    pillars.color.red: { en: "Red", fa: "سرخ" }
+    pillars.color.pink: { en: "Pink", fa: "گلابی" }
+    pillars.color.yellow: { en: "Yellow", fa: "زرد" }
+    pillars.color.indigo: { en: "Indigo", fa: "نیلی" }
+    pillars.color.gray: { en: "Grey", fa: "خاکستری" }
+    pillars.sort_order: { en: "Order", fa: "ترتیب" }
+    pillars.archived: { en: "Archived", fa: "بایگانی شده" }
+    pillars.week_target: { en: "Committed this week", fa: "تعهد این هفته" }
+    pillars.week_achieved: { en: "Achieved this week", fa: "انجام شده این هفته" }
+    pillars.week_pct: { en: "This week", fa: "این هفته" }
+    pillars.week_pct.short: { en: "Targets", fa: "اهداف" }
+    pillars.done_this_week: { en: "Tasks completed this week", fa: "کارهای تمام شده این هفته" }
+    pillars.done_this_week.short: { en: "Done", fa: "انجام" }
+    pillars.open_tasks: { en: "Open tasks", fa: "کارهای باز" }
+    pillars.open_tasks.short: { en: "Open", fa: "باز" }
+    pillars.overdue_tasks: { en: "Overdue tasks", fa: "کارهای عقب‌افتاده" }
+    pillars.active_projects: { en: "Active projects", fa: "پروژه‌های فعال" }
+    pillars.active_projects.short: { en: "Projects", fa: "پروژه" }
+    pillars.areas: { en: "Areas", fa: "بخش‌ها" }
+    pillars.projects: { en: "Projects", fa: "پروژه‌ها" }
+    pillars.tasks: { en: "Tasks", fa: "کارها" }
+    pillars.targets: { en: "Weekly targets", fa: "اهداف هفتگی" }
+    view.pillars.Active: { en: "Active", fa: "فعال" }
+    view.pillars.Archived: { en: "Archived", fa: "بایگانی" }
+
+    areas: { en: "Areas", fa: "بخش‌ها" }
+    record.areas: { en: "area", fa: "بخش" }
+    areas.name: { en: "Name", fa: "نام" }
+    areas.title: { en: "Area", fa: "بخش" }
+    areas.pillar: { en: "Pillar", fa: "ستون" }
+    areas.archived: { en: "Archived", fa: "بایگانی شده" }
+    areas.open_tasks: { en: "Open tasks", fa: "کارهای باز" }
+    areas.open_tasks.short: { en: "Open", fa: "باز" }
+    areas.done_this_week: { en: "Completed this week", fa: "تمام شده این هفته" }
+    areas.done_this_week.short: { en: "Done", fa: "انجام" }
+    areas.tasks: { en: "Tasks", fa: "کارها" }
+    view.areas.Active: { en: "Active", fa: "فعال" }
+    view.areas.Archived: { en: "Archived", fa: "بایگانی" }
+
+    projects: { en: "Projects", fa: "پروژه‌ها" }
+    record.projects: { en: "project", fa: "پروژه" }
+    projects.name: { en: "Project", fa: "پروژه" }
+    projects.description: { en: "Description", fa: "توضیح" }
+    projects.pillar: { en: "Pillar", fa: "ستون" }
+    projects.area: { en: "Area", fa: "بخش" }
+    projects.status: { en: "Status", fa: "وضعیت" }
+    projects.status.backlog: { en: "Backlog", fa: "در صف" }
+    projects.status.planned: { en: "Planned", fa: "برنامه‌ریزی شده" }
+    projects.status.in_progress: { en: "In progress", fa: "در جریان" }
+    projects.status.on_hold: { en: "On hold", fa: "متوقف" }
+    projects.status.completed: { en: "Completed", fa: "تکمیل شده" }
+    projects.priority: { en: "Priority", fa: "اولویت" }
+    projects.priority.low: { en: "Low", fa: "کم" }
+    projects.priority.medium: { en: "Medium", fa: "متوسط" }
+    projects.priority.high: { en: "High", fa: "زیاد" }
+    projects.priority.urgent: { en: "Urgent", fa: "فوری" }
+    projects.start_date: { en: "Start date", fa: "تاریخ شروع" }
+    projects.deadline: { en: "Deadline", fa: "مهلت" }
+    projects.next_action: { en: "Next action", fa: "قدم بعدی" }
+    projects.completed_on: { en: "Completed on", fa: "تاریخ تکمیل" }
+    projects.tasks_total: { en: "Tasks", fa: "کارها" }
+    projects.tasks_done: { en: "Completed tasks", fa: "کارهای تمام شده" }
+    projects.tasks_open: { en: "Open tasks", fa: "کارهای باز" }
+    projects.tasks_open.short: { en: "Open", fa: "باز" }
+    projects.tasks_late: { en: "Overdue tasks", fa: "کارهای عقب‌افتاده" }
+    projects.progress: { en: "Tasks done", fa: "کارهای انجام شده" }
+    projects.days_left: { en: "Days left", fa: "روزهای باقی" }
+    projects.is_active: { en: "Active", fa: "فعال" }
+    projects.is_open: { en: "Not completed", fa: "تکمیل نشده" }
+    projects.is_late: { en: "Past deadline", fa: "گذشته از مهلت" }
+    projects.no_next: { en: "No next action", fa: "بدون قدم بعدی" }
+    projects.tasks: { en: "Tasks", fa: "کارها" }
+    projects.notes: { en: "Notes", fa: "یادداشت‌ها" }
+    view.projects.Active: { en: "Active", fa: "فعال" }
+    view.projects.Planned: { en: "Planned", fa: "برنامه‌ریزی" }
+    view.projects.On hold: { en: "On hold", fa: "متوقف" }
+    view.projects.Late: { en: "Late", fa: "عقب‌افتاده" }
+    view.projects.Completed: { en: "Completed", fa: "تکمیل شده" }
+
+    tasks: { en: "Tasks", fa: "کارها" }
+    record.tasks: { en: "task", fa: "کار" }
+    tasks.title: { en: "Task", fa: "کار" }
+    tasks.status: { en: "Status", fa: "وضعیت" }
+    tasks.status.todo: { en: "To do", fa: "انجام نشده" }
+    tasks.status.in_progress: { en: "In progress", fa: "در جریان" }
+    tasks.status.completed: { en: "Completed", fa: "تمام شده" }
+    tasks.status.cancelled: { en: "Cancelled", fa: "لغو شده" }
+    tasks.priority: { en: "Priority", fa: "اولویت" }
+    tasks.priority.low: { en: "Low", fa: "کم" }
+    tasks.priority.medium: { en: "Medium", fa: "متوسط" }
+    tasks.priority.high: { en: "High", fa: "زیاد" }
+    tasks.priority.urgent: { en: "Urgent", fa: "فوری" }
+    tasks.due_date: { en: "Due date", fa: "تاریخ سررسید" }
+    tasks.due_date.short: { en: "Due", fa: "سررسید" }
+    tasks.estimate: { en: "Estimated time", fa: "زمان تخمینی" }
+    tasks.estimate.short: { en: "Takes", fa: "زمان" }
+    tasks.estimate.m15: { en: "15 min", fa: "۱۵ دقیقه" }
+    tasks.estimate.m30: { en: "30 min", fa: "۳۰ دقیقه" }
+    tasks.estimate.h1: { en: "1 hour", fa: "۱ ساعت" }
+    tasks.estimate.h2: { en: "2 hours", fa: "۲ ساعت" }
+    tasks.estimate.h4: { en: "Half a day", fa: "نیم روز" }
+    tasks.estimate.d1: { en: "A day", fa: "یک روز" }
+    tasks.notes: { en: "Description", fa: "توضیح" }
+    tasks.pillar: { en: "Pillar", fa: "ستون" }
+    tasks.area: { en: "Area", fa: "بخش" }
+    tasks.project: { en: "Project", fa: "پروژه" }
+    tasks.target: { en: "Counts toward target", fa: "حساب برای هدف" }
+    tasks.target.short: { en: "Target", fa: "هدف" }
+    tasks.template: { en: "Repeats from", fa: "تکرار از" }
+    tasks.completed_at: { en: "Completed at", fa: "زمان تمام شدن" }
+    tasks.completed_on: { en: "Completed on", fa: "تاریخ تمام شدن" }
+    tasks.closed: { en: "Finished", fa: "پایان یافته" }
+    tasks.closed.completed: { en: "Completed", fa: "تمام شده" }
+    tasks.closed.cancelled: { en: "Cancelled", fa: "لغو شده" }
+    tasks.is_open: { en: "Open", fa: "باز" }
+    tasks.overdue: { en: "Overdue", fa: "عقب‌افتاده" }
+    tasks.today: { en: "Today", fa: "امروز" }
+    tasks.upcoming: { en: "Next 7 days", fa: "۷ روز آینده" }
+    tasks.no_date: { en: "No date", fa: "بدون تاریخ" }
+    tasks.this_week: { en: "This week", fa: "این هفته" }
+    tasks.days_left: { en: "Days left", fa: "روزهای باقی" }
+    view.tasks.Today: { en: "Today", fa: "امروز" }
+    view.tasks.Upcoming: { en: "Upcoming", fa: "آینده" }
+    view.tasks.This week: { en: "This week", fa: "این هفته" }
+    view.tasks.Overdue: { en: "Overdue", fa: "عقب‌افتاده" }
+    view.tasks.No date: { en: "No date", fa: "بدون تاریخ" }
+    view.tasks.Open: { en: "All open", fa: "همه باز" }
+    view.tasks.Completed: { en: "Completed", fa: "تمام شده" }
+    screen.tasks.board: { en: "Task board", fa: "تخته کارها" }
+    screen.tasks.calendar: { en: "Calendar", fa: "تقویم" }
+    screen.projects.board: { en: "Project board", fa: "تخته پروژه‌ها" }
+
+    task_templates: { en: "Recurring tasks", fa: "کارهای تکراری" }
+    record.task_templates: { en: "recurring task", fa: "کار تکراری" }
+    task_templates.title: { en: "Task", fa: "کار" }
+    task_templates.every: { en: "Repeats", fa: "تکرار" }
+    task_templates.every.daily: { en: "Every day", fa: "هر روز" }
+    task_templates.every.workdays: { en: "Work days (Sat-Thu)", fa: "روزهای کاری (شنبه تا پنجشنبه)" }
+    task_templates.every.weekly: { en: "Every week", fa: "هر هفته" }
+    task_templates.every.monthly: { en: "Every month", fa: "هر ماه" }
+    task_templates.next_date: { en: "Next date", fa: "تاریخ بعدی" }
+    task_templates.next_date.short: { en: "Next", fa: "بعدی" }
+    task_templates.active: { en: "Active", fa: "فعال" }
+    task_templates.priority: { en: "Priority", fa: "اولویت" }
+    task_templates.priority.low: { en: "Low", fa: "کم" }
+    task_templates.priority.medium: { en: "Medium", fa: "متوسط" }
+    task_templates.priority.high: { en: "High", fa: "زیاد" }
+    task_templates.priority.urgent: { en: "Urgent", fa: "فوری" }
+    task_templates.estimate: { en: "Estimated time", fa: "زمان تخمینی" }
+    task_templates.estimate.m15: { en: "15 min", fa: "۱۵ دقیقه" }
+    task_templates.estimate.m30: { en: "30 min", fa: "۳۰ دقیقه" }
+    task_templates.estimate.h1: { en: "1 hour", fa: "۱ ساعت" }
+    task_templates.estimate.h2: { en: "2 hours", fa: "۲ ساعت" }
+    task_templates.estimate.h4: { en: "Half a day", fa: "نیم روز" }
+    task_templates.estimate.d1: { en: "A day", fa: "یک روز" }
+    task_templates.notes: { en: "Description", fa: "توضیح" }
+    task_templates.pillar: { en: "Pillar", fa: "ستون" }
+    task_templates.area: { en: "Area", fa: "بخش" }
+    task_templates.project: { en: "Project", fa: "پروژه" }
+    task_templates.target: { en: "Counts toward target", fa: "حساب برای هدف" }
+    task_templates.made: { en: "Tasks made", fa: "کارهای ساخته شده" }
+    task_templates.made.short: { en: "Made", fa: "ساخته" }
+    task_templates.tasks: { en: "Tasks", fa: "کارها" }
+    task_templates.open_tasks: { en: "Open tasks", fa: "کارهای باز" }
+    view.task_templates.Active: { en: "Active", fa: "فعال" }
+    view.task_templates.Paused: { en: "Paused", fa: "متوقف" }
+    convert.Make one now: { en: "Make one now", fa: "همین حالا یکی بساز" }
+
+    targets: { en: "Weekly targets", fa: "اهداف هفتگی" }
+    record.targets: { en: "weekly target", fa: "هدف هفتگی" }
+    targets.name: { en: "Target", fa: "هدف" }
+    targets.pillar: { en: "Pillar", fa: "ستون" }
+    targets.quantity: { en: "Per week", fa: "در هفته" }
+    targets.unit: { en: "Unit", fa: "واحد" }
+    targets.active: { en: "Active", fa: "فعال" }
+    targets.notes: { en: "Notes", fa: "یادداشت" }
+    targets.this_week_achieved: { en: "Done this week", fa: "انجام شده این هفته" }
+    targets.this_week_pct: { en: "This week", fa: "این هفته" }
+    targets.weeks_met: { en: "Weeks met", fa: "هفته‌های موفق" }
+    targets.target_weeks: { en: "Weeks", fa: "هفته‌ها" }
+    targets.tasks: { en: "Linked tasks", fa: "کارهای مرتبط" }
+    view.targets.Active: { en: "Active", fa: "فعال" }
+    view.targets.Paused: { en: "Paused", fa: "متوقف" }
+
+    target_weeks: { en: "This week", fa: "این هفته" }
+    record.target_weeks: { en: "week's target", fa: "هدف هفته" }
+    target_weeks.name: { en: "Target", fa: "هدف" }
+    target_weeks.target: { en: "Target", fa: "هدف" }
+    target_weeks.pillar: { en: "Pillar", fa: "ستون" }
+    target_weeks.quantity: { en: "Target", fa: "هدف" }
+    target_weeks.quantity.short: { en: "of", fa: "از" }
+    target_weeks.done: { en: "Done without a task (+1)", fa: "انجام شده بدون کار (+۱)" }
+    target_weeks.task_done: { en: "Linked tasks completed", fa: "کارهای مرتبط تمام شده" }
+    target_weeks.achieved: { en: "Done", fa: "انجام شده" }
+    target_weeks.pct: { en: "Achieved", fa: "پیشرفت" }
+    target_weeks.pct.short: { en: "", fa: "" }
+    target_weeks.week_start: { en: "Week of", fa: "هفته" }
+    target_weeks.week_end: { en: "Week ends", fa: "پایان هفته" }
+    target_weeks.is_current: { en: "This week", fa: "این هفته" }
+    target_weeks.status: { en: "Status", fa: "وضعیت" }
+    target_weeks.status.met: { en: "Met", fa: "رسیده" }
+    target_weeks.status.on_track: { en: "On track", fa: "در مسیر" }
+    target_weeks.status.behind: { en: "Behind", fa: "عقب" }
+    target_weeks.status.missed: { en: "Missed", fa: "نرسیده" }
+    targets.unit.sessions: { en: "sessions", fa: "جلسه" }
+    targets.unit.tasks: { en: "tasks", fa: "کار" }
+    targets.unit.hours: { en: "hours", fa: "ساعت" }
+    targets.unit.workouts: { en: "workouts", fa: "تمرین" }
+    targets.unit.applications: { en: "applications", fa: "درخواست" }
+    targets.unit.publications: { en: "publications", fa: "نشر" }
+    targets.unit.posts: { en: "posts", fa: "پست" }
+    targets.unit.videos: { en: "videos", fa: "ویدیو" }
+    targets.unit.chapters: { en: "chapters", fa: "فصل" }
+    targets.unit.other: { en: "times", fa: "بار" }
+    target_weeks.unit.sessions: { en: "sessions", fa: "جلسه" }
+    target_weeks.unit.tasks: { en: "tasks", fa: "کار" }
+    target_weeks.unit.hours: { en: "hours", fa: "ساعت" }
+    target_weeks.unit.workouts: { en: "workouts", fa: "تمرین" }
+    target_weeks.unit.applications: { en: "applications", fa: "درخواست" }
+    target_weeks.unit.publications: { en: "publications", fa: "نشر" }
+    target_weeks.unit.posts: { en: "posts", fa: "پست" }
+    target_weeks.unit.videos: { en: "videos", fa: "ویدیو" }
+    target_weeks.unit.chapters: { en: "chapters", fa: "فصل" }
+    target_weeks.unit.other: { en: "times", fa: "بار" }
+    target_weeks.unit.short: { en: "", fa: "" }
+    view.target_weeks.This week: { en: "This week", fa: "این هفته" }
+    view.target_weeks.Behind: { en: "Behind", fa: "عقب" }
+    view.target_weeks.Past weeks: { en: "Past weeks", fa: "هفته‌های گذشته" }
+
+    weekly_reviews: { en: "Weekly reviews", fa: "مرور هفتگی" }
+    record.weekly_reviews: { en: "weekly review", fa: "مرور هفتگی" }
+    weekly_reviews.week_start: { en: "Week of", fa: "هفته" }
+    weekly_reviews.week_end: { en: "Week ends", fa: "پایان هفته" }
+    weekly_reviews.planned: { en: "Tasks planned", fa: "کارهای برنامه‌ریزی شده" }
+    weekly_reviews.planned_done: { en: "Of those, completed", fa: "از آن‌ها تمام شده" }
+    weekly_reviews.completion_rate: { en: "Completion rate", fa: "نرخ تکمیل" }
+    weekly_reviews.completion_rate.short: { en: "Tasks", fa: "کارها" }
+    weekly_reviews.completed: { en: "Completed in the week (all)", fa: "همه کارهای تمام شده در هفته" }
+    weekly_reviews.completed.short: { en: "Completed", fa: "تمام شده" }
+    weekly_reviews.unfinished: { en: "Still open", fa: "هنوز باز" }
+    weekly_reviews.target_qty: { en: "Committed", fa: "تعهد شده" }
+    weekly_reviews.target_achieved: { en: "Achieved", fa: "انجام شده" }
+    weekly_reviews.target_rate: { en: "Targets achieved", fa: "رسیدن به اهداف" }
+    weekly_reviews.target_rate.short: { en: "Targets", fa: "اهداف" }
+    weekly_reviews.targets_met: { en: "Targets met", fa: "اهداف رسیده" }
+    weekly_reviews.targets_total: { en: "Targets", fa: "اهداف" }
+    weekly_reviews.projects_completed: { en: "Projects completed", fa: "پروژه‌های تکمیل شده" }
+    weekly_reviews.projects_completed.short: { en: "Projects", fa: "پروژه" }
+    weekly_reviews.accomplished: { en: "What did I accomplish this week?", fa: "این هفته چه انجام دادم؟" }
+    weekly_reviews.missed: { en: "What did I fail to accomplish?", fa: "چه کاری را انجام ندادم؟" }
+    weekly_reviews.distraction: { en: "What caused the biggest distraction?", fa: "بزرگترین عامل حواس‌پرتی چه بود؟" }
+    weekly_reviews.learned: { en: "What did I learn?", fa: "چه یاد گرفتم؟" }
+    weekly_reviews.improve: { en: "What should I improve next week?", fa: "هفته آینده چه را بهتر کنم؟" }
+    weekly_reviews.priorities: { en: "My three most important priorities for next week", fa: "سه اولویت مهم من برای هفته آینده" }
+    weekly_reviews.is_current: { en: "This week", fa: "این هفته" }
+    link.weekly_reviews.Tasks due this week: { en: "Tasks due this week", fa: "کارهای سررسید این هفته" }
+    link.weekly_reviews.Completed this week: { en: "Completed this week", fa: "تمام شده این هفته" }
+    link.weekly_reviews.Targets of this week: { en: "Targets of this week", fa: "اهداف این هفته" }
+
+    notes: { en: "Notes", fa: "یادداشت‌ها" }
+    record.notes: { en: "note", fa: "یادداشت" }
+    notes.title: { en: "Title", fa: "عنوان" }
+    notes.body: { en: "Note", fa: "یادداشت" }
+    notes.pinned: { en: "Pinned", fa: "سنجاق شده" }
+    notes.archived: { en: "Archived", fa: "بایگانی شده" }
+    notes.pillar: { en: "Pillar", fa: "ستون" }
+    notes.project: { en: "Project", fa: "پروژه" }
+    view.notes.Notes: { en: "Notes", fa: "یادداشت‌ها" }
+    view.notes.Pinned: { en: "Pinned", fa: "سنجاق شده" }
+    view.notes.Archived: { en: "Archived", fa: "بایگانی" }
+
+    button.Done: { en: "Done", fa: "انجام شد" }
+    button.Start: { en: "Start", fa: "شروع" }
+    button.Reopen: { en: "Reopen", fa: "باز کردن دوباره" }
+    button.Cancel task: { en: "Cancel task", fa: "لغو کار" }
+    button.Completed: { en: "Mark completed", fa: "تکمیل شد" }
+    button.Put on hold: { en: "Put on hold", fa: "متوقف کن" }
+    button.Archive: { en: "Archive", fa: "بایگانی" }
+    button.Restore: { en: "Restore", fa: "بازگرداندن" }
+    button.Pause: { en: "Pause", fa: "توقف" }
+    button.Resume: { en: "Resume", fa: "ادامه" }
+    button.Pin: { en: "Pin", fa: "سنجاق" }
+    button.Unpin: { en: "Unpin", fa: "برداشتن سنجاق" }
+    button.+1: { en: "+1", fa: "+۱" }
+    button.-1: { en: "-1", fa: "-۱" }
+
+    card.Today: { en: "Today", fa: "امروز" }
+    card.Overdue: { en: "Overdue", fa: "عقب‌افتاده" }
+    card.Week done %: { en: "Week's tasks done", fa: "کارهای هفته انجام شده" }
+    card.Targets %: { en: "Weekly targets", fa: "اهداف هفتگی" }
+    card.Targets behind: { en: "Targets behind", fa: "اهداف عقب" }
+    card.Active projects: { en: "Active projects", fa: "پروژه‌های فعال" }
+    detail.This week: { en: "This week", fa: "این هفته" }
+    detail.Projects: { en: "Projects", fa: "پروژه‌ها" }
+    detail.Next: { en: "Next", fa: "بعدی" }
+    detail.Tasks: { en: "Tasks", fa: "کارها" }
+    detail.About: { en: "About", fa: "درباره" }
+    detail.Weekly targets: { en: "Weekly targets", fa: "اهداف هفتگی" }
+    detail.Reflection: { en: "Reflection", fa: "تأمل" }
 
 auth:
   table: users
   identity: username
   password_field: password
+  session: 90
   seed:
-    - { username: admin,   password: "admin$8",   role: admin,   name: Ahmad Noori }
-    - { username: manager, password: "manager$8", role: manager, name: Laila Karimi }
-    - { username: sara,    password: "sara$8",    role: member,  name: Sara Ahmadi }
-    - { username: omid,    password: "omid$8",    role: member,  name: Omid Rahimi }
-    - { username: viewer,  password: "viewer$8",  role: viewer,  name: Farid Sultani }
+    - { username: admin, password: "admin$8", role: admin,  name: Karim Rahimi }
+    - { username: sara,  password: "sara$8",  role: member, name: Sara Ahmadi }
 
 roles:
+  # Manages the accounts. Its own planner is as private as anybody's.
   admin:
     tables: "*"
-
-  # Plans the work: every goal, every task, the categories.
-  manager:
-    tables:
-      goals:      { create: true, read: true, update: true, delete: true }
-      tasks:      { create: true, read: true, update: true, delete: true }
-      categories: { create: true, read: true, update: true, delete: true }
-      users:      { read: true, update: own }
-
-  # Does the work: adds and finishes tasks, opens goals, reads everything.
-  # Deletes only the tasks they created themselves.
   member:
     tables:
-      goals:      { create: true, read: true, update: true, delete: false }
-      tasks:      { create: true, read: true, update: true, delete: own }
-      categories: { read: true }
-      users:      { read: true, update: own }
-
-  viewer:
-    tables:
-      goals:      { read: true }
-      tasks:      { read: true }
-      categories: { read: true }
-      users:      { read: true, update: own }
+      pillars:        { create: true, read: true, update: true, delete: true }
+      areas:          { create: true, read: true, update: true, delete: true }
+      projects:       { create: true, read: true, update: true, delete: true }
+      tasks:          { create: true, read: true, update: true, delete: true }
+      task_templates: { create: true, read: true, update: true, delete: true }
+      targets:        { create: true, read: true, update: true, delete: true }
+      target_weeks:   { create: true, read: true, update: true, delete: true }
+      weekly_reviews: { create: true, read: true, update: true, delete: true }
+      notes:          { create: true, read: true, update: true, delete: true }
+      users:          { read: own, update: own }
 
 tables:
 
-  categories:
+  # ---------------------------------------------------------------- pillars
+  pillars:
+    private: true
+    owner_field: owner
     page: detail
+    unique: [[owner, name]]
+    user_seed:
+      - { name: Health,     color: green,  sort_order: 1, description: "Sleep, exercise, food, well-being, family" }
+      - { name: Career,     color: blue,   sort_order: 2, description: "Profile, applications, network, freelance work" }
+      - { name: Reputation, color: grape,  sort_order: 3, description: "Content, publishing, personal brand" }
+      - { name: Knowledge,  color: orange, sort_order: 4, description: "Study, courses, books, research" }
+      - { name: Production, color: teal,   sort_order: 5, description: "The products and the client work you ship" }
     detail:
-      hero: [name, description]
+      hero: [name, week_pct, description]
       groups:
-        - label: Goals
-          fields: [goals_total, goals_running, goals_achieved]
-      related: [goals]
+        - label: This week
+          fields: [week_target, week_achieved, done_this_week, open_tasks, overdue_tasks]
+        - label: Projects
+          fields: [active_projects]
+      related: [tasks, projects, targets, areas]
     columns:
-      name:        { type: string, required: true, unique: true }
+      name:        { type: string, required: true }
       description: { type: string }
+      color:       { type: enum, values: [green, blue, grape, orange, teal, red, pink, yellow, indigo, gray], default: teal }
+      sort_order:  { type: int, default: 10 }
+      archived:    { type: boolean, default: false }
     relations:
-      goals: { type: has_many, table: goals, foreign_key: category_id }
+      owner:        { type: belongs_to, table: users }
+      areas:        { type: has_many, table: areas, foreign_key: pillar_id }
+      projects:     { type: has_many, table: projects, foreign_key: pillar_id }
+      tasks:        { type: has_many, table: tasks, foreign_key: pillar_id }
+      targets:      { type: has_many, table: targets, foreign_key: pillar_id }
+      target_weeks: { type: has_many, table: target_weeks, foreign_key: pillar_id }
     computed:
-      goals_total:    { expr: "count(goals)", type: int }
-      goals_running:  { expr: "coalesce(sum(goals.running_n), 0)", type: int }
-      goals_achieved: { expr: "coalesce(sum(goals.achieved_n), 0)", type: int }
+      # This week's commitments in this pillar: what was promised, and how
+      # much of it is done (a target done twice over counts once).
+      week_target:   { expr: "coalesce(sum(target_weeks.current_qty), 0)", type: int }
+      week_achieved: { expr: "coalesce(sum(target_weeks.current_capped), 0)", type: int }
+      # No commitment this week is not 0%: it is no figure at all.
+      week_pct:
+        expr: "coalesce(sum(target_weeks.current_qty), 0) > 0 ? round(100.0 * coalesce(sum(target_weeks.current_capped), 0) / sum(target_weeks.current_qty), 0) : null"
+        type: decimal
+      done_this_week:  { expr: "coalesce(sum(tasks.done_this_week_n), 0)", type: int }
+      open_tasks:      { expr: "coalesce(sum(tasks.open_n), 0)", type: int }
+      overdue_tasks:   { expr: "coalesce(sum(tasks.late_n), 0)", type: int }
+      active_projects: { expr: "coalesce(sum(projects.active_n), 0)", type: int }
+    ui:
+      icon: layout-grid
+      color: teal
+      label: name
+      form: [name, description, color, sort_order]
+      form_more: [archived]
+      list: [name, week_pct, done_this_week, open_tasks, active_projects]
+      percent: [week_pct]
+      badges:
+        color: { green: green, blue: blue, grape: grape, orange: orange, teal: teal, red: red, pink: pink, yellow: yellow, indigo: indigo, gray: gray }
+      card: { title: name, subtitle: description, meta: [week_pct, done_this_week, open_tasks, active_projects] }
+      search: [name]
+      sort: sort_order
+      summary: false
+      buttons:
+        - { label: Archive, icon: archive, color: gray, set: { archived: true }, show_if: "!archived", confirm: true }
+        - { label: Restore, icon: arrow-back-up, set: { archived: false }, show_if: "archived" }
+      filters:
+        - { field: archived, type: boolean }
+      views:
+        - { label: Active,   filter: { archived: false }, default: true }
+        - { label: Archived, filter: { archived: true } }
+
+  # ------------------------------------------------------------------ areas
+  # The parts of a pillar: Sleep and MMA under Health, LinkedIn under Career.
+  areas:
+    private: true
+    owner_field: owner
+    unique: [[owner, pillar, name]]
+    columns:
+      name:     { type: string, required: true }
+      archived: { type: boolean, default: false }
+    relations:
+      owner:  { type: belongs_to, table: users }
+      pillar: { type: belongs_to, table: pillars, required: true }
+      tasks:  { type: has_many, table: tasks, foreign_key: area_id }
+    computed:
+      title:      { expr: "concat(pillar.name, ' · ', name)", type: string }
+      open_tasks: { expr: "coalesce(sum(tasks.open_n), 0)", type: int }
+      done_this_week: { expr: "coalesce(sum(tasks.done_this_week_n), 0)", type: int }
     ui:
       icon: tags
-      color: grape
-      label: name
-      list: [name, description, goals_running, goals_achieved]
-      search: [name]
+      color: gray
+      label: title
+      form: [pillar, name]
+      form_more: [archived]
+      list: [name, pillar, open_tasks, done_this_week]
+      card: { title: name, subtitle: pillar, meta: [open_tasks, done_this_week] }
+      search: [name, pillar]
       sort: name
       summary: false
-    seed:
-      - { name: Product,   description: "What we build and ship" }
-      - { name: Customers, description: "Sales, support and the people who pay us" }
-      - { name: Marketing, description: "Being found and being remembered" }
-      - { name: Team,      description: "Hiring, learning and how we work" }
-      - { name: Finance,   description: "Money in, money out, and the paperwork" }
-      - { name: Personal,  description: "Health, study and life outside the office" }
+      filters:
+        - { field: pillar,   type: select }
+        - { field: archived, type: boolean }
+      views:
+        - { label: Active,   filter: { archived: false }, default: true }
+        - { label: Archived, filter: { archived: true } }
 
-  goals:
+  # --------------------------------------------------------------- projects
+  projects:
+    private: true
+    owner_field: owner
     page: detail
     also: [board]
     detail:
-      hero: [title, progress, category]
+      hero: [name, progress, status]
       groups:
-        - label: Plan
-          fields: [owner, priority, start_date, target_date, days_left, achieved_on]
+        - label: Next
+          fields: [next_action, deadline, days_left, priority]
         - label: Tasks
           fields: [tasks_total, tasks_done, tasks_open, tasks_late]
-        - label: Why
-          fields: [description]
-      related: [tasks]
+        - label: About
+          fields: [pillar, area, start_date, completed_on, description]
+      related: [tasks, notes]
     board:
       column_field: status
       card:
-        title: title
-        subtitle: category
-        badge: progress
-        meta: [owner, target_date]
-      order: target_date
+        title: name
+        subtitle: next_action
+        badge: priority
+        meta: [pillar, deadline, progress]
+      order: deadline
     columns:
-      title:       { type: string, required: true }
+      name:        { type: string, required: true }
       description: { type: text }
-      status:      { type: enum, values: [planned, active, achieved, dropped], default: active }
-      priority:    { type: enum, values: [low, normal, high], default: normal }
-      start_date:  { type: date, default: today }
-      target_date: { type: date }
-      achieved_on: { type: date }
+      status:      { type: enum, values: [backlog, planned, in_progress, on_hold, completed], default: planned }
+      priority:    { type: enum, values: [low, medium, high, urgent], default: medium }
+      start_date:  { type: date }
+      deadline:    { type: date }
+      # The one next physical step. A project without one is stuck.
+      next_action: { type: string }
+      completed_on: { type: date }
     relations:
-      category: { type: belongs_to, table: categories }
-      owner:    { type: belongs_to, table: users }
-      tasks:    { type: has_many, table: tasks, foreign_key: goal_id }
+      owner:  { type: belongs_to, table: users }
+      pillar: { type: belongs_to, table: pillars, required: true }
+      area:   { type: belongs_to, table: areas }
+      tasks:  { type: has_many, table: tasks, foreign_key: project_id }
+      notes:  { type: has_many, table: notes, foreign_key: project_id }
     computed:
       tasks_total: { expr: "coalesce(sum(tasks.live_n), 0)", type: int }
       tasks_done:  { expr: "coalesce(sum(tasks.done_n), 0)", type: int }
       tasks_open:  { expr: "coalesce(sum(tasks.open_n), 0)", type: int }
       tasks_late:  { expr: "coalesce(sum(tasks.late_n), 0)", type: int }
-      # Finished size over all size, cancelled tasks left out. A goal with no
-      # tasks yet is at 0, and one marked achieved with none is at 100.
+      # Finished tasks over all tasks not cancelled. A measure of the
+      # tasks written down, not of the project: say "completed" yourself.
       progress:
-        expr: "sum(tasks.live_weight) > 0 ? round(100.0 * sum(tasks.done_weight) / sum(tasks.live_weight), 0) : (status == 'achieved' ? 100 : 0)"
+        expr: "coalesce(sum(tasks.live_n), 0) > 0 ? round(100.0 * coalesce(sum(tasks.done_n), 0) / sum(tasks.live_n), 0) : null"
         type: decimal
-      days_left:  { expr: "days_between(today(), target_date)", type: int }
-      is_running: { expr: "status == 'planned' || status == 'active'", type: boolean }
-      is_late:    { expr: "(status == 'planned' || status == 'active') && target_date != null && days_between(today(), target_date) < 0", type: boolean }
-      # For the category's own counts.
-      running_n:  { expr: "status == 'planned' || status == 'active' ? 1 : 0", type: int }
-      achieved_n: { expr: "status == 'achieved' ? 1 : 0", type: int }
-    workflow:
-      field: status
-      steps: [planned, active, achieved]
-      transitions:
-        - { from: planned,  to: active,   label: "Start", icon: player-play }
-        - { from: active,   to: achieved, label: "Mark achieved", icon: trophy, color: green,
-            guard: "tasks_open == 0", error: "This goal still has open tasks. Finish or cancel them first." }
-        - { from: active,   to: planned,  label: "Back to planned" }
-        - { from: planned,  to: dropped,  label: "Drop", color: red, confirm: true }
-        - { from: active,   to: dropped,  label: "Drop", color: red, confirm: true }
-        - { from: achieved, to: active,   label: "Reopen" }
-        - { from: dropped,  to: active,   label: "Reopen" }
+      days_left: { expr: "days_between(today(), deadline)", type: int }
+      is_active: { expr: "status == 'in_progress'", type: boolean }
+      is_open:   { expr: "status != 'completed'", type: boolean }
+      is_late:   { expr: "status != 'completed' && deadline != null && deadline < today()", type: boolean }
+      due_soon:  { expr: "status != 'completed' && deadline != null && deadline >= today() && days_between(today(), deadline) <= 14", type: boolean }
+      no_next:   { expr: "status == 'in_progress' && (next_action == null || next_action == '')", type: boolean }
+      active_n:  { expr: "status == 'in_progress' ? 1 : 0", type: int }
+      done_week: { expr: "date_add(completed_on, 0 - days_between('2000-01-01', completed_on) % 7)", type: date }
     actions:
       on_create:
-        - guard: "new.target_date == null || new.start_date == null || days_between(new.start_date, new.target_date) >= 0"
-          error: "The target date is before the start date."
+        - guard: "new.deadline == null || new.start_date == null || new.deadline >= new.start_date"
+          error: "The deadline is before the start date."
+        - when: "new.status == 'completed'"
+          do: update
+          table: projects
+          where: "id == new.id"
+          set: { completed_on: "today()" }
+        - when: "new.status == 'in_progress' && new.start_date == null"
+          do: update
+          table: projects
+          where: "id == new.id"
+          set: { start_date: "today()" }
       on_update:
-        - guard: "new.target_date == null || new.start_date == null || days_between(new.start_date, new.target_date) >= 0"
-          error: "The target date is before the start date."
-        - when: "new.status == 'achieved' && old.status != 'achieved'"
+        - guard: "new.deadline == null || new.start_date == null || new.deadline >= new.start_date"
+          error: "The deadline is before the start date."
+        - when: "new.status == 'completed' && old.status != 'completed'"
           do: update
-          table: goals
+          table: projects
           where: "id == new.id"
-          set: { achieved_on: "today()" }
-        - when: "new.status != 'achieved' && old.status == 'achieved'"
+          set: { completed_on: "today()" }
+        - when: "new.status != 'completed' && old.status == 'completed'"
           do: update
-          table: goals
+          table: projects
           where: "id == new.id"
-          set: { achieved_on: "null" }
-        - when: "new.status == 'achieved' && old.status != 'achieved' && new.owner_id != null && new.owner_id != user.id"
-          do: notify
-          to: { user: "new.owner_id" }
-          level: info
-          title: "concat('Goal achieved: ', new.title)"
-          link: goals
-          link_id: "new.id"
+          set: { completed_on: "null" }
+        - when: "new.status == 'in_progress' && new.start_date == null"
+          do: update
+          table: projects
+          where: "id == new.id"
+          set: { start_date: "today()" }
     ui:
-      icon: target
+      icon: briefcase
       color: indigo
-      label: title
-      form: [title, category, owner, priority, start_date, target_date, description]
-      list: [title, owner, progress, tasks_open, target_date, status, category]
+      label: name
+      form: [name, pillar, status, next_action, deadline, priority]
+      form_more: [area, start_date, description]
+      list: [name, pillar, status, next_action, progress, deadline]
       percent: [progress]
-      search: [title, category]
-      sort: target_date
+      badges:
+        status: { backlog: gray, planned: blue, in_progress: green, on_hold: yellow, completed: teal }
+        priority: { low: gray, medium: blue, high: orange, urgent: red }
+      card: { title: name, subtitle: next_action, badge: status, meta: [pillar, deadline, progress, tasks_open] }
+      search: [name, next_action, pillar]
+      sort: deadline
       summary: false
+      show_if:
+        completed_on: "status == 'completed'"
+      buttons:
+        - { label: Start, icon: player-play, color: green, set: { status: in_progress }, show_if: "status == 'backlog' || status == 'planned' || status == 'on_hold'" }
+        - { label: Put on hold, icon: clock, color: yellow, set: { status: on_hold }, show_if: "status == 'in_progress'" }
+        - { label: Completed, icon: trophy, color: teal, set: { status: completed }, show_if: "status != 'completed'", confirm: true }
+        - { label: Reopen, icon: arrow-back-up, set: { status: in_progress }, show_if: "status == 'completed'" }
       filters:
-        - { field: status,      type: multiselect }
-        - { field: category,    type: select }
-        - { field: owner,       type: select }
-        - { field: priority,    type: select }
-        - { field: target_date, type: date_range }
-        - { field: is_running,  type: boolean }
-        - { field: is_late,     type: boolean }
+        - { field: status,   type: multiselect }
+        - { field: pillar,   type: select }
+        - { field: priority, type: select }
+        - { field: deadline, type: date_range }
+        - { field: is_active, type: boolean }
+        - { field: is_open,   type: boolean }
+        - { field: is_late,   type: boolean }
+        - { field: no_next,   type: boolean }
       views:
-        - { label: Running,          filter: { is_running: true }, default: true }
-        - { label: My goals,         filter: { is_running: true, owner: me } }
-        - { label: Past target date, filter: { is_late: true } }
-        - { label: Achieved,         filter: { status: achieved } }
+        - { label: Active,    filter: { status: in_progress }, default: true }
+        - { label: Planned,   filter: { status: [backlog, planned] } }
+        - { label: On hold,   filter: { status: on_hold } }
+        - { label: Late,      filter: { is_late: true }, color: red }
+        - { label: Completed, filter: { status: completed } }
 
+  # ------------------------------------------------------------------ tasks
   tasks:
+    private: true
+    owner_field: owner
     also: [board, calendar]
-    owner_field: creator
+    unique: [[template, due_date]]
     board:
       column_field: status
       card:
         title: title
-        subtitle: goal
+        subtitle: project
         badge: priority
-        meta: [assignee, due_date]
+        meta: [pillar, due_date]
       order: due_date
-      view: "Open or just finished"
+      view: This week
     calendar:
       date_field: due_date
       title: title
-      color_field: status
+      color_field: priority
     columns:
       title:    { type: string, required: true }
-      status:   { type: enum, values: [todo, doing, done, cancelled], default: todo }
-      priority: { type: enum, values: [low, normal, high, urgent], default: normal }
-      # How much of the goal this task is: 1 = small, 5 = large.
-      weight:   { type: int, required: true, default: 1, min: 1, max: 5 }
+      status:   { type: enum, values: [todo, in_progress, completed, cancelled], default: todo }
+      priority: { type: enum, values: [low, medium, high, urgent], default: medium }
       due_date: { type: date }
-      done_on:  { type: date }
+      estimate: { type: enum, values: [m15, m30, h1, h2, h4, d1] }
       notes:    { type: text }
+      # Kept when the task is completed, cleared if it is reopened.
+      completed_at: { type: datetime }
+      completed_on: { type: date }
     relations:
-      goal:     { type: belongs_to, table: goals, info: [target_date] }
-      assignee: { type: belongs_to, table: users }
-      creator:  { type: belongs_to, table: users }
+      owner:    { type: belongs_to, table: users }
+      pillar:   { type: belongs_to, table: pillars }
+      area:     { type: belongs_to, table: areas }
+      project:  { type: belongs_to, table: projects }
+      # Completing it counts toward this weekly target.
+      target:   { type: belongs_to, table: targets }
+      template: { type: belongs_to, table: task_templates, on_delete: set_null }
     computed:
-      is_open:  { expr: "status == 'todo' || status == 'doing'", type: boolean }
-      overdue:  { expr: "(status == 'todo' || status == 'doing') && due_date != null && days_between(today(), due_date) < 0", type: boolean }
-      # My day: due today or late and still open, or finished today.
+      is_open:   { expr: "status == 'todo' || status == 'in_progress'", type: boolean }
+      # Shown on a card only once the task is finished or cancelled.
+      closed:
+        type: enum
+        values: [completed, cancelled]
+        expr: "status == 'completed' ? 'completed' : (status == 'cancelled' ? 'cancelled' : null)"
+      overdue:   { expr: "(status == 'todo' || status == 'in_progress') && due_date != null && due_date < today()", type: boolean }
+      # Today: due today or late and still open, or completed today.
       today:
-        expr: "((status == 'todo' || status == 'doing') && due_date != null && days_between(today(), due_date) <= 0) || (status == 'done' && done_on != null && days_between(done_on, today()) == 0)"
+        expr: "((status == 'todo' || status == 'in_progress') && due_date != null && due_date <= today()) || (status == 'completed' && completed_on == today())"
         type: boolean
       upcoming:
-        expr: "(status == 'todo' || status == 'doing') && due_date != null && days_between(today(), due_date) >= 1 && days_between(today(), due_date) <= 7"
+        expr: "(status == 'todo' || status == 'in_progress') && due_date != null && due_date > today() && days_between(today(), due_date) <= 7"
         type: boolean
-      # The board's own view: everything open, and what was finished in the last week.
-      current:
-        expr: "status == 'todo' || status == 'doing' || (status == 'done' && done_on != null && days_between(done_on, today()) <= 7)"
+      no_date:   { expr: "(status == 'todo' || status == 'in_progress') && due_date == null", type: boolean }
+      # The week (its Saturday) the task is due in, and completed in.
+      plan_week: { expr: "date_add(due_date, 0 - days_between('2000-01-01', due_date) % 7)", type: date }
+      done_week: { expr: "date_add(completed_on, 0 - days_between('2000-01-01', completed_on) % 7)", type: date }
+      # This week: due this week (not cancelled), or completed this week.
+      this_week:
+        expr: "status != 'cancelled' && (date_add(due_date, 0 - days_between('2000-01-01', due_date) % 7) == date_add(today(), 0 - days_between('2000-01-01', today()) % 7) || date_add(completed_on, 0 - days_between('2000-01-01', completed_on) % 7) == date_add(today(), 0 - days_between('2000-01-01', today()) % 7))"
         type: boolean
       days_left: { expr: "days_between(today(), due_date)", type: int }
-      # What a goal adds up.
-      live_weight: { expr: "status == 'cancelled' ? 0 : weight", type: int }
-      done_weight: { expr: "status == 'done' ? weight : 0", type: int }
       live_n: { expr: "status == 'cancelled' ? 0 : 1", type: int }
-      done_n: { expr: "status == 'done' ? 1 : 0", type: int }
-      open_n: { expr: "status == 'todo' || status == 'doing' ? 1 : 0", type: int }
-      late_n: { expr: "(status == 'todo' || status == 'doing') && due_date != null && days_between(today(), due_date) < 0 ? 1 : 0", type: int }
-    workflow:
-      field: status
-      steps: [todo, doing, done]
-      # "Done" on every row of the list and every card of the board.
-      quick: [done]
-      transitions:
-        - { from: todo,      to: doing,     label: "Start", icon: player-play }
-        - { from: todo,      to: done,      label: "Done",  icon: check, color: green }
-        - { from: doing,     to: done,      label: "Done",  icon: check, color: green }
-        - { from: doing,     to: todo,      label: "Back to to-do" }
-        - { from: done,      to: todo,      label: "Reopen" }
-        - { from: todo,      to: cancelled, label: "Cancel task", color: red, confirm: true }
-        - { from: doing,     to: cancelled, label: "Cancel task", color: red, confirm: true }
-        - { from: cancelled, to: todo,      label: "Restore" }
+      done_n: { expr: "status == 'completed' ? 1 : 0", type: int }
+      open_n: { expr: "status == 'todo' || status == 'in_progress' ? 1 : 0", type: int }
+      late_n: { expr: "(status == 'todo' || status == 'in_progress') && due_date != null && due_date < today() ? 1 : 0", type: int }
+      done_this_week_n:
+        expr: "status == 'completed' && date_add(completed_on, 0 - days_between('2000-01-01', completed_on) % 7) == date_add(today(), 0 - days_between('2000-01-01', today()) % 7) ? 1 : 0"
+        type: int
     actions:
       on_create:
-        - guard: "new.goal_id != null"
-          error: "Pick the goal this task belongs to."
-        - guard: "goal.status == 'planned' || goal.status == 'active'"
-          error: "That goal is finished. Reopen it, or pick a running goal."
-        # A task nobody was named for belongs to whoever wrote it down.
-        - when: "new.assignee_id == null"
+        # A task inherits its pillar from its area, project or target.
+        - when: "new.pillar_id == null && new.area_id != null"
           do: update
           table: tasks
           where: "id == new.id"
-          set: { assignee_id: "user.id" }
-        - when: "new.status == 'done'"
+          set: { pillar_id: "area.pillar_id" }
+        - when: "new.pillar_id == null && new.area_id == null && new.project_id != null"
           do: update
           table: tasks
           where: "id == new.id"
-          set: { done_on: "today()" }
-        - when: "new.assignee_id != null && new.assignee_id != user.id"
-          do: notify
-          to: { user: "new.assignee_id" }
-          level: info
-          title: "concat('New task for you: ', new.title)"
-          body: "concat('Goal: ', goal.title)"
-          link: tasks
-          link_id: "new.id"
+          set: { pillar_id: "project.pillar_id" }
+        - when: "new.pillar_id == null && new.area_id == null && new.project_id == null && new.target_id != null"
+          do: update
+          table: tasks
+          where: "id == new.id"
+          set: { pillar_id: "target.pillar_id" }
+        - when: "new.status == 'completed'"
+          do: update
+          table: tasks
+          where: "id == new.id"
+          set: { completed_at: "now()", completed_on: "today()" }
       on_update:
-        - guard: "new.goal_id != null"
-          error: "Pick the goal this task belongs to."
-        - when: "new.status == 'done' && old.status != 'done'"
+        - when: "new.pillar_id == null && new.area_id != null"
           do: update
           table: tasks
           where: "id == new.id"
-          set: { done_on: "today()" }
-        - when: "new.status != 'done' && old.status == 'done'"
+          set: { pillar_id: "area.pillar_id" }
+        - when: "new.pillar_id == null && new.area_id == null && new.project_id != null"
           do: update
           table: tasks
           where: "id == new.id"
-          set: { done_on: "null" }
-        - when: "new.assignee_id != null && new.assignee_id != old.assignee_id && new.assignee_id != user.id"
-          do: notify
-          to: { user: "new.assignee_id" }
-          level: info
-          title: "concat('Task handed to you: ', new.title)"
-          body: "concat('Goal: ', goal.title)"
-          link: tasks
-          link_id: "new.id"
+          set: { pillar_id: "project.pillar_id" }
+        - when: "new.status == 'completed' && old.status != 'completed'"
+          do: update
+          table: tasks
+          where: "id == new.id"
+          set: { completed_at: "now()", completed_on: "today()" }
+        - when: "new.status != 'completed' && old.status == 'completed'"
+          do: update
+          table: tasks
+          where: "id == new.id"
+          set: { completed_at: "null", completed_on: "null" }
     ui:
       icon: list-check
       color: teal
       label: title
-      form: [title, goal, assignee, due_date, priority, weight, notes]
-      list: [title, goal, assignee, priority, due_date, status]
-      search: [title, goal]
+      form: [title, due_date, priority, pillar]
+      form_more: [project, area, target, estimate, notes, status]
+      form_hide: [template, completed_at, completed_on]
+      list: [title, priority, due_date, pillar, project, status]
+      badges:
+        status: { todo: gray, in_progress: blue, completed: green, cancelled: gray }
+        closed: { completed: green, cancelled: gray }
+        priority: { low: gray, medium: blue, high: orange, urgent: red }
+      card: { title: title, subtitle: project, badge: closed, meta: [due_date, pillar, estimate], button: Done }
+      search: [title, notes, project]
       sort: due_date
+      sorts: [due_date, -priority, -completed_at]
       summary: false
       show_if:
-        done_on: "status == 'done'"
+        completed_at: "status == 'completed'"
+        completed_on: "status == 'completed'"
+      buttons:
+        - { label: Done, icon: check, color: green, set: { status: completed }, show_if: "status == 'todo' || status == 'in_progress'" }
+        - { label: Start, icon: player-play, color: blue, set: { status: in_progress }, show_if: "status == 'todo'" }
+        - { label: Reopen, icon: arrow-back-up, set: { status: todo }, show_if: "status == 'completed' || status == 'cancelled'" }
+        - { label: Cancel task, icon: x, color: gray, set: { status: cancelled }, show_if: "status == 'todo' || status == 'in_progress'", confirm: true }
       filters:
-        - { field: status,   type: multiselect }
-        - { field: goal,     type: select }
-        - { field: assignee, type: select }
-        - { field: priority, type: select }
-        - { field: due_date, type: date_range }
-        - { field: today,    type: boolean }
-        - { field: overdue,  type: boolean }
-        - { field: upcoming, type: boolean }
-        - { field: is_open,  type: boolean }
-        - { field: current,  type: boolean }
+        - { field: status,       type: multiselect }
+        - { field: priority,     type: multiselect }
+        - { field: pillar,       type: select }
+        - { field: project,      type: select }
+        - { field: area,         type: select }
+        - { field: target,       type: select }
+        - { field: due_date,     type: date_range }
+        - { field: completed_on, type: date_range }
+        - { field: today,        type: boolean }
+        - { field: upcoming,     type: boolean }
+        - { field: this_week,    type: boolean }
+        - { field: overdue,      type: boolean }
+        - { field: no_date,      type: boolean }
+        - { field: is_open,      type: boolean }
       views:
-        - { label: My day,                filter: { today: true, assignee: me }, default: true }
-        - { label: Team today,            filter: { today: true } }
-        - { label: Overdue,               filter: { overdue: true } }
-        - { label: Next 7 days,           filter: { upcoming: true } }
-        - { label: My open tasks,         filter: { is_open: true, assignee: me } }
-        - { label: Open or just finished, filter: { current: true } }
+        - { label: Today,     filter: { today: true }, default: true }
+        - { label: Upcoming,  filter: { upcoming: true } }
+        - { label: This week, filter: { this_week: true } }
+        - { label: Overdue,   filter: { overdue: true }, color: red }
+        - { label: No date,   filter: { no_date: true } }
+        - { label: Open,      filter: { is_open: true } }
+        - { label: Completed, filter: { status: completed } }
 
-# Reminders nobody has to trigger. Each goes to the person the task or the
-# goal belongs to, once per day (or week) while it is true.
-watches:
-  task_due_today:
-    table: tasks
-    when: "is_open && assignee_id != null && due_date != null && days_between(today(), due_date) == 0"
-    every: daily
-    to: { user: "assignee_id" }
-    level: info
-    title: "concat('Due today: ', title)"
-    body: "concat('Goal: ', goal.title)"
-    link: tasks
-    link_id: "id"
-  task_due_tomorrow:
-    table: tasks
-    when: "is_open && assignee_id != null && due_date != null && days_between(today(), due_date) == 1"
-    every: daily
-    to: { user: "assignee_id" }
-    level: info
-    title: "concat('Due tomorrow: ', title)"
-    body: "concat('Goal: ', goal.title)"
-    link: tasks
-    link_id: "id"
-  task_overdue:
-    table: tasks
-    when: "overdue && assignee_id != null"
-    every: daily
-    to: { user: "assignee_id" }
-    level: warning
-    title: "concat('Overdue: ', title)"
-    body: "concat(0 - days_left, ' day(s) late. Goal: ', goal.title)"
-    link: tasks
-    link_id: "id"
-  goal_past_target:
-    table: goals
-    when: "is_late && owner_id != null"
-    every: weekly
-    to: { user: "owner_id" }
-    level: warning
-    title: "concat('Past its target date: ', title)"
-    body: "concat(round(progress, 0), '% done, ', tasks_open, ' task(s) still open.')"
-    link: goals
-    link_id: "id"
-  goal_target_near:
-    table: goals
-    when: "status == 'active' && owner_id != null && target_date != null && days_between(today(), target_date) >= 0 && days_between(today(), target_date) <= 7 && tasks_open > 0"
-    every: weekly
-    to: { user: "owner_id" }
-    level: info
-    title: "concat('Target date in ', days_left, ' day(s): ', title)"
-    body: "concat(round(progress, 0), '% done, ', tasks_open, ' task(s) still open.')"
-    link: goals
-    link_id: "id"
+  # --------------------------------------------------------- task_templates
+  # Recurring tasks: each makes the next task on its date.
+  task_templates:
+    private: true
+    owner_field: owner
+    convert:
+      - to: tasks
+        label: Make one now
+        fields:
+          title: title
+          notes: notes
+          pillar: pillar
+          area: area
+          project: project
+          target: target
+          priority: priority
+          estimate: estimate
+          template: id
+          due_date: next_date
+    recur:
+      to: tasks
+      when: "active && next_date <= today()"
+      # A template fires once its date has come. Missed days or weeks
+      # (the server was off) are not piled up: one task for the date it
+      # was due, then on from today - a daily one makes today's next, a
+      # weekly one jumps to its next weekday ahead. Work days skip Friday.
+      then:
+        next_date: >-
+          every == 'daily' ? (next_date < today() ? today() : date_add(today(), 1))
+          : (every == 'workdays' ? (next_date < today()
+              ? date_add(today(), days_between('2000-01-01', today()) % 7 == 6 ? 1 : 0)
+              : date_add(today(), days_between('2000-01-01', date_add(today(), 1)) % 7 == 6 ? 2 : 1))
+          : (every == 'weekly' ? date_add(next_date, 7 + days_between(next_date, today()) - days_between(next_date, today()) % 7)
+          : add_months(next_date, 1)))
+        made: "made + 1"
+    columns:
+      title:     { type: string, required: true }
+      every:     { type: enum, values: [daily, workdays, weekly, monthly], default: weekly }
+      next_date: { type: date, required: true, default: today }
+      active:    { type: boolean, default: true }
+      priority:  { type: enum, values: [low, medium, high, urgent], default: medium }
+      estimate:  { type: enum, values: [m15, m30, h1, h2, h4, d1] }
+      notes:     { type: text }
+      made:      { type: int, default: 0 }
+    relations:
+      owner:   { type: belongs_to, table: users }
+      pillar:  { type: belongs_to, table: pillars }
+      area:    { type: belongs_to, table: areas }
+      project: { type: belongs_to, table: projects }
+      target:  { type: belongs_to, table: targets }
+      tasks:   { type: has_many, table: tasks, foreign_key: template_id }
+    computed:
+      open_tasks: { expr: "coalesce(sum(tasks.open_n), 0)", type: int }
+    ui:
+      icon: refresh
+      color: cyan
+      label: title
+      form: [title, every, next_date, pillar]
+      form_more: [project, area, target, priority, estimate, notes, active]
+      form_hide: [made]
+      list: [title, every, next_date, pillar, active]
+      card: { title: title, subtitle: pillar, badge: every, meta: [next_date, made] }
+      search: [title]
+      sort: next_date
+      summary: false
+      buttons:
+        - { label: Pause, icon: clock, color: gray, set: { active: false }, show_if: "active" }
+        - { label: Resume, icon: player-play, color: green, set: { active: true }, show_if: "!active" }
+      filters:
+        - { field: active, type: boolean }
+        - { field: every,  type: select }
+        - { field: pillar, type: select }
+      views:
+        - { label: Active, filter: { active: true }, default: true }
+        - { label: Paused, filter: { active: false } }
 
-notifications:
-  retain_days: 60
+  # ---------------------------------------------------------------- targets
+  # A weekly commitment: "3 workouts". Each week gets its own row
+  # (target_weeks) holding that week's quantity.
+  targets:
+    private: true
+    owner_field: owner
+    page: detail
+    detail:
+      hero: [name, quantity, unit]
+      groups:
+        - label: This week
+          fields: [this_week_achieved, this_week_pct]
+        - label: About
+          fields: [pillar, active, notes]
+      related: [target_weeks, tasks]
+    convert:
+      - to: target_weeks
+        label: This week's row
+        fields:
+          target: id
+          pillar: pillar
+          name: name
+          unit: unit
+          quantity: quantity
+          week_start: next_week
+    recur:
+      to: target_weeks
+      when: "active && next_week <= today()"
+      then: { next_week: "date_add(next_week, 7)" }
+    columns:
+      name:      { type: string, required: true }
+      quantity:  { type: int, required: true, default: 3, min: 1, max: 100 }
+      unit:      { type: enum, values: [sessions, tasks, hours, workouts, applications, publications, posts, videos, chapters, other], default: sessions }
+      active:    { type: boolean, default: true }
+      notes:     { type: text }
+      # The Saturday of the next week to make a row for (kept by the app).
+      next_week: { type: date }
+    relations:
+      owner:        { type: belongs_to, table: users }
+      pillar:       { type: belongs_to, table: pillars, required: true }
+      target_weeks: { type: has_many, table: target_weeks, foreign_key: target_id }
+      tasks:        { type: has_many, table: tasks, foreign_key: target_id }
+    computed:
+      this_week_achieved: { expr: "coalesce(sum(target_weeks.current_achieved), 0)", type: int }
+      this_week_pct:
+        expr: "coalesce(sum(target_weeks.current_qty), 0) > 0 ? round(100.0 * coalesce(sum(target_weeks.current_capped), 0) / sum(target_weeks.current_qty), 0) : null"
+        type: decimal
+      weeks_met: { expr: "coalesce(sum(target_weeks.met_n), 0)", type: int }
+    actions:
+      on_create:
+        # This week's row at once; the next ones come every Saturday.
+        - do: insert
+          table: target_weeks
+          set:
+            owner_id: "new.owner_id"
+            target_id: "new.id"
+            pillar_id: "new.pillar_id"
+            name: "new.name"
+            unit: "new.unit"
+            quantity: "new.quantity"
+            week_start: "date_add(today(), 0 - days_between('2000-01-01', today()) % 7)"
+            done: "0"
+        - do: update
+          table: targets
+          where: "id == new.id"
+          set: { next_week: "date_add(today(), 7 - days_between('2000-01-01', today()) % 7)" }
+      on_update:
+        # An edit changes this week and the weeks to come - never a week
+        # that is over.
+        - when: "new.quantity != old.quantity || new.name != old.name || new.unit != old.unit || new.pillar_id != old.pillar_id"
+          do: update
+          table: target_weeks
+          where: "target_id == new.id && week_start >= date_add(today(), 0 - days_between('2000-01-01', today()) % 7)"
+          set: { quantity: "new.quantity", name: "new.name", unit: "new.unit", pillar_id: "new.pillar_id" }
+        # Back after a pause: from this week on, no empty weeks behind it.
+        - when: "new.active && !old.active && (new.next_week == null || new.next_week < date_add(today(), 0 - days_between('2000-01-01', today()) % 7))"
+          do: update
+          table: targets
+          where: "id == new.id"
+          set: { next_week: "date_add(today(), 0 - days_between('2000-01-01', today()) % 7)" }
+    ui:
+      icon: target
+      color: green
+      label: name
+      form: [name, pillar, quantity, unit]
+      form_more: [notes, active]
+      form_hide: [next_week]
+      list: [name, pillar, quantity, unit, this_week_pct, weeks_met, active]
+      percent: [this_week_pct]
+      card: { title: name, subtitle: pillar, meta: [quantity, unit, this_week_pct, weeks_met] }
+      search: [name, pillar]
+      sort: name
+      summary: false
+      buttons:
+        - { label: Pause, icon: clock, color: gray, set: { active: false }, show_if: "active", confirm: true }
+        - { label: Resume, icon: player-play, color: green, set: { active: true }, show_if: "!active" }
+      filters:
+        - { field: active, type: boolean }
+        - { field: pillar, type: select }
+      views:
+        - { label: Active, filter: { active: true }, default: true }
+        - { label: Paused, filter: { active: false } }
+
+  # ----------------------------------------------------------- target_weeks
+  # One target in one week: its quantity as it was that week, the +1s,
+  # and the linked tasks completed that week.
+  target_weeks:
+    private: true
+    owner_field: owner
+    unique: [[target, week_start]]
+    columns:
+      name:       { type: string, required: true }
+      unit:       { type: enum, values: [sessions, tasks, hours, workouts, applications, publications, posts, videos, chapters, other], default: sessions }
+      quantity:   { type: int, required: true, min: 1 }
+      week_start: { type: date, required: true }
+      # Pressed +1: done without a task.
+      done:       { type: int, default: 0, min: 0 }
+    relations:
+      owner:  { type: belongs_to, table: users }
+      target: { type: belongs_to, table: targets, required: true, on_delete: cascade }
+      pillar: { type: belongs_to, table: pillars, required: true }
+      # The tasks linked to the target that were completed in this week.
+      week_tasks: { type: matches, table: tasks, match: { owner: owner_id, target: target_id, done_week: week_start } }
+    computed:
+      task_done: { expr: "coalesce(sum(week_tasks.done_n), 0)", type: int }
+      achieved:  { expr: "done + coalesce(sum(week_tasks.done_n), 0)", type: int }
+      capped:    { expr: "least(done + coalesce(sum(week_tasks.done_n), 0), quantity)", type: int }
+      pct:       { expr: "round(100.0 * least(done + coalesce(sum(week_tasks.done_n), 0), quantity) / quantity, 0)", type: decimal }
+      week_end:  { expr: "date_add(week_start, 6)", type: date }
+      is_current: { expr: "week_start == date_add(today(), 0 - days_between('2000-01-01', today()) % 7)", type: boolean }
+      # On track: at least the share of the target that the days gone by
+      # call for (3 a week, Monday evening: 1.3).
+      status:
+        type: enum
+        values: [met, on_track, behind, missed]
+        expr: >-
+          done + coalesce(sum(week_tasks.done_n), 0) >= quantity ? 'met'
+          : (week_start == date_add(today(), 0 - days_between('2000-01-01', today()) % 7)
+             ? ((done + coalesce(sum(week_tasks.done_n), 0)) * 7 >= quantity * (days_between(week_start, today()) + 1) ? 'on_track' : 'behind')
+             : (week_start > today() ? 'on_track' : 'missed'))
+      # For the pillars' and the targets' "this week".
+      current_qty:      { expr: "week_start == date_add(today(), 0 - days_between('2000-01-01', today()) % 7) ? quantity : 0", type: int }
+      current_achieved: { expr: "week_start == date_add(today(), 0 - days_between('2000-01-01', today()) % 7) ? done + coalesce(sum(week_tasks.done_n), 0) : 0", type: int }
+      current_capped:   { expr: "week_start == date_add(today(), 0 - days_between('2000-01-01', today()) % 7) ? least(done + coalesce(sum(week_tasks.done_n), 0), quantity) : 0", type: int }
+      met_n:            { expr: "done + coalesce(sum(week_tasks.done_n), 0) >= quantity ? 1 : 0", type: int }
+    ui:
+      icon: calendar-stats
+      color: green
+      label: name
+      form: [done]
+      new: false
+      list: [name, pillar, achieved, quantity, unit, pct, status, week_start]
+      percent: [pct]
+      badges:
+        status: { met: green, on_track: blue, behind: orange, missed: red }
+      card: { title: name, subtitle: pillar, badge: status, meta: [achieved, quantity, pct], button: "+1" }
+      search: [name, pillar]
+      sort: -week_start
+      summary:
+        totals: [quantity, achieved]
+        by: [pillar]
+      buttons:
+        - { label: "+1", icon: plus, color: green, add: { done: 1 } }
+        - { label: "-1", icon: minus, color: gray, add: { done: -1 }, show_if: "done > 0" }
+      filters:
+        - { field: is_current, type: boolean }
+        - { field: status,     type: multiselect }
+        - { field: pillar,     type: select }
+        - { field: target,     type: select }
+        - { field: week_start, type: date_range }
+      views:
+        - { label: This week, filter: { is_current: true }, default: true }
+        - { label: Behind,    filter: { is_current: true, status: behind }, color: orange }
+        - { label: Past weeks, filter: { is_current: false } }
+
+  # --------------------------------------------------------- weekly_reviews
+  weekly_reviews:
+    private: true
+    owner_field: owner
+    page: detail
+    unique: [[owner, week_start]]
+    detail:
+      hero: [week_start]
+      groups:
+        - label: Tasks
+          fields: [planned, planned_done, completion_rate, completed, unfinished]
+        - label: Weekly targets
+          fields: [target_qty, target_achieved, target_rate, targets_met, targets_total]
+        - label: Projects
+          fields: [projects_completed]
+        - label: Reflection
+          fields: [accomplished, missed, distraction, learned, improve, priorities]
+    columns:
+      # Any day of the week; saved as its Saturday.
+      week_start:   { type: date, required: true, default: today }
+      accomplished: { type: text }
+      missed:       { type: text }
+      distraction:  { type: text }
+      learned:      { type: text }
+      improve:      { type: text }
+      priorities:   { type: text }
+    relations:
+      owner: { type: belongs_to, table: users }
+      planned_tasks: { type: matches, table: tasks, match: { owner: owner_id, plan_week: week_start } }
+      done_tasks:    { type: matches, table: tasks, match: { owner: owner_id, done_week: week_start } }
+      week_targets:  { type: matches, table: target_weeks, match: { owner: owner_id, week_start: week_start } }
+      week_projects: { type: matches, table: projects, match: { owner: owner_id, done_week: week_start } }
+    computed:
+      week_end:     { expr: "date_add(week_start, 6)", type: date }
+      # Due in the week (cancelled left out), and how many of those are done.
+      planned:      { expr: "coalesce(sum(planned_tasks.live_n), 0)", type: int }
+      planned_done: { expr: "coalesce(sum(planned_tasks.done_n), 0)", type: int }
+      unfinished:   { expr: "coalesce(sum(planned_tasks.open_n), 0)", type: int }
+      completion_rate:
+        expr: "coalesce(sum(planned_tasks.live_n), 0) > 0 ? round(100.0 * coalesce(sum(planned_tasks.done_n), 0) / sum(planned_tasks.live_n), 0) : null"
+        type: decimal
+      # Everything completed in the week, planned or not.
+      completed:    { expr: "coalesce(sum(done_tasks.done_n), 0)", type: int }
+      target_qty:      { expr: "coalesce(sum(week_targets.quantity), 0)", type: int }
+      target_achieved: { expr: "coalesce(sum(week_targets.capped), 0)", type: int }
+      target_rate:
+        expr: "coalesce(sum(week_targets.quantity), 0) > 0 ? round(100.0 * coalesce(sum(week_targets.capped), 0) / sum(week_targets.quantity), 0) : null"
+        type: decimal
+      targets_met:   { expr: "coalesce(sum(week_targets.met_n), 0)", type: int }
+      targets_total: { expr: "count(week_targets)", type: int }
+      projects_completed: { expr: "count(week_projects)", type: int }
+      is_current: { expr: "week_start == date_add(today(), 0 - days_between('2000-01-01', today()) % 7)", type: boolean }
+    actions:
+      on_create:
+        - do: update
+          table: weekly_reviews
+          where: "id == new.id"
+          set: { week_start: "date_add(new.week_start, 0 - days_between('2000-01-01', new.week_start) % 7)" }
+      on_update:
+        - when: "new.week_start != old.week_start"
+          do: update
+          table: weekly_reviews
+          where: "id == new.id"
+          set: { week_start: "date_add(new.week_start, 0 - days_between('2000-01-01', new.week_start) % 7)" }
+    ui:
+      icon: notebook
+      color: violet
+      label: week_start
+      form: [week_start, accomplished, missed, distraction, learned, improve, priorities]
+      list: [week_start, completion_rate, completed, target_rate, targets_met, projects_completed]
+      percent: [completion_rate, target_rate]
+      card: { title: week_start, meta: [completion_rate, target_rate, completed, projects_completed] }
+      sort: -week_start
+      summary: false
+      links:
+        - label: Tasks due this week
+          icon: list-check
+          table: tasks
+          filter: { due_date: { gte: week_start, lte: week_end } }
+        - label: Completed this week
+          icon: check
+          table: tasks
+          filter: { completed_on: { gte: week_start, lte: week_end } }
+        - label: Targets of this week
+          icon: target
+          table: target_weeks
+          filter: { week_start: { gte: week_start, lte: week_start } }
+      filters:
+        - { field: week_start, type: date_range }
+
+  # ------------------------------------------------------------------ notes
+  notes:
+    private: true
+    owner_field: owner
+    columns:
+      title:  { type: string, required: true }
+      body:   { type: text }
+      pinned: { type: boolean, default: false }
+      archived: { type: boolean, default: false }
+    relations:
+      owner:   { type: belongs_to, table: users }
+      pillar:  { type: belongs_to, table: pillars }
+      project: { type: belongs_to, table: projects }
+    ui:
+      icon: notes
+      color: yellow
+      label: title
+      form: [title, body]
+      form_more: [pillar, project, pinned, archived]
+      list: [title, pillar, project, pinned, updated_at]
+      card: { title: title, subtitle: body, meta: [pillar, project, pinned] }
+      search: [title, body]
+      sort: -updated_at
+      sorts: [-updated_at, title]
+      summary: false
+      buttons:
+        - { label: Pin, icon: bookmark, set: { pinned: true }, show_if: "!pinned" }
+        - { label: Unpin, icon: bookmark, set: { pinned: false }, show_if: "pinned" }
+        - { label: Archive, icon: archive, color: gray, set: { archived: true }, show_if: "!archived" }
+        - { label: Restore, icon: arrow-back-up, set: { archived: false }, show_if: "archived" }
+      filters:
+        - { field: pinned,   type: boolean }
+        - { field: archived, type: boolean }
+        - { field: pillar,   type: select }
+        - { field: project,  type: select }
+      views:
+        - { label: Notes,    filter: { archived: false }, default: true }
+        - { label: Pinned,   filter: { pinned: true, archived: false } }
+        - { label: Archived, filter: { archived: true } }
 
 reports:
-  due_today:
-    title: Due today
-    table: tasks
-    filter: "is_open && due_date != null && days_between(today(), due_date) == 0"
-    group_by: { field: assignee.name, label: Person }
-    metrics:
-      - { label: Tasks, expr: "count()" }
-    chart: { type: bar, x: bucket, y: [Tasks] }
-
-  overdue_tasks:
-    title: Overdue tasks by person
-    table: tasks
-    filter: "overdue"
-    group_by: { field: assignee.name, label: Person }
-    params:
-      - { field: goal,     type: select }
-      - { field: priority, type: multiselect }
-    metrics:
-      - { label: Tasks, expr: "count()" }
-    chart: { type: bar, x: bucket, y: [Tasks] }
-    sort: Tasks
-
-  open_by_person:
-    title: Open tasks by person
-    table: tasks
-    filter: "is_open"
-    group_by: { field: assignee.name, label: Person }
-    params:
-      - { field: goal,     type: select }
-      - { field: priority, type: multiselect }
-      - { field: due_date, type: date_range }
-    metrics:
-      - { label: Tasks, expr: "count()" }
-      - { label: Size,  expr: "sum(weight)" }
-    chart: { type: bar, x: bucket, y: [Tasks] }
-    sort: Tasks
-
-  open_by_priority:
-    title: Open tasks by priority
-    table: tasks
-    filter: "is_open"
-    group_by: { field: priority, label: Priority }
-    metrics:
-      - { label: Tasks, expr: "count()" }
-    chart: { type: donut, x: bucket, y: [Tasks] }
-
-  done_by_week:
-    title: Tasks finished per week
-    table: tasks
-    filter: "status == 'done' && done_on != null"
-    group_by: { field: done_on, bucket: week, label: Week }
-    params:
-      - { field: done_on,  type: date_range }
-      - { field: assignee, type: select }
-      - { field: goal,     type: select }
-    metrics:
-      - { label: Finished, expr: "count()" }
-      - { label: Size,     expr: "sum(weight)" }
-    chart: { type: bar, x: bucket, y: [Finished] }
-
-  done_by_person:
-    title: Tasks finished by person
-    table: tasks
-    filter: "status == 'done' && done_on != null"
-    group_by: { field: assignee.name, label: Person }
-    params:
-      - { field: done_on, type: date_range }
-      - { field: goal,    type: select }
-    metrics:
-      - { label: Finished, expr: "count()" }
-      - { label: Size,     expr: "sum(weight)" }
-    chart: { type: bar, x: bucket, y: [Finished] }
-    sort: Finished
-
-  goal_progress:
-    title: Progress of running goals
-    table: goals
-    filter: "is_running"
-    group_by: { field: title, label: Goal }
-    params:
-      - { field: category, type: select }
-      - { field: owner,    type: select }
-    metrics:
-      - { label: Progress %, expr: "max(progress)" }
-      - { label: Open tasks, expr: "sum(tasks_open)" }
-    chart: { type: bar, x: bucket, y: [Progress %] }
-    sort: Progress %
-
-  category_progress:
-    title: Progress by category
-    table: goals
-    filter: "status != 'dropped'"
-    group_by: { field: category.name, label: Category }
-    metrics:
-      - { label: Average progress %, expr: "avg(progress)" }
-      - { label: Goals,              expr: "count()" }
-    chart: { type: bar, x: bucket, y: [Average progress %] }
-
-  goals_by_status:
-    title: Goals by status
-    table: goals
-    group_by: { field: status, label: Status }
-    metrics:
-      - { label: Goals, expr: "count()" }
-    chart: { type: donut, x: bucket, y: [Goals] }
-
-  # One row: every running goal together (is_running is true for all of them).
-  goals_running:
-    title: Running goals
-    table: goals
-    filter: "is_running"
-    group_by: { field: is_running, label: Running }
-    metrics:
-      - { label: Goals,            expr: "count()" }
-      - { label: Average progress, expr: "avg(progress)" }
-
-  goals_late:
-    title: Goals past their target date
-    table: goals
-    filter: "is_late"
-    group_by: { field: owner.name, label: Owner }
-    metrics:
-      - { label: Goals, expr: "count()" }
-
   done_this_week:
-    title: Finished in the last 7 days
+    title: Completed this week
     table: tasks
-    filter: "status == 'done' && done_on != null && days_between(done_on, today()) <= 7"
-    group_by: { field: assignee.name, label: Person }
+    filter: "done_this_week_n == 1"
+    group_by: { field: pillar.name, label: Pillar }
     metrics:
-      - { label: Finished, expr: "count()" }
+      - { label: Completed, expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Completed] }
+
+  week_completion:
+    title: This week's tasks
+    table: tasks
+    filter: "this_week"
+    group_by: { field: this_week, label: Week }
+    metrics:
+      - { label: Tasks,        expr: "count()" }
+      - { label: Completed,    expr: "sum(done_n)" }
+      - { label: Completion %, expr: "round(100.0 * sum(done_n) / count(), 0)" }
+
+  targets_this_week:
+    title: Weekly targets this week
+    table: target_weeks
+    filter: "is_current"
+    group_by: { field: pillar.name, label: Pillar }
+    metrics:
+      - { label: Target,    expr: "sum(quantity)" }
+      - { label: Achieved,  expr: "sum(capped)" }
+      - { label: Hit rate %, expr: "round(100.0 * sum(capped) / sum(quantity), 0)" }
+    chart: { type: bar, x: bucket, y: [Hit rate %] }
+
+  # One row: every target of this week together.
+  targets_week_total:
+    title: This week's targets, together
+    table: target_weeks
+    filter: "is_current"
+    group_by: { field: is_current, label: Week }
+    metrics:
+      - { label: Target,     expr: "sum(quantity)" }
+      - { label: Achieved,   expr: "sum(capped)" }
+      - { label: Hit rate %, expr: "round(100.0 * sum(capped) / sum(quantity), 0)" }
+
+  completed_by_week:
+    title: Tasks completed per week
+    table: tasks
+    filter: "status == 'completed' && completed_on != null"
+    group_by: { field: done_week, bucket: day, label: Week of }
+    params:
+      - { field: completed_on, type: date_range }
+      - { field: pillar,       type: select }
+    metrics:
+      - { label: Completed, expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Completed] }
+    sort: bucket
+
+  planned_vs_done:
+    title: Planned and completed per week
+    table: tasks
+    filter: "status != 'cancelled' && due_date != null"
+    group_by: { field: plan_week, bucket: day, label: Week of }
+    params:
+      - { field: due_date, type: date_range }
+      - { field: pillar,   type: select }
+    metrics:
+      - { label: Planned,      expr: "count()" }
+      - { label: Completed,    expr: "sum(done_n)" }
+      - { label: Completion %, expr: "round(100.0 * sum(done_n) / count(), 0)" }
+    chart: { type: line, x: bucket, y: [Planned, Completed] }
+    sort: bucket
+
+  targets_by_week:
+    title: Weekly target achievement
+    table: target_weeks
+    group_by: { field: week_start, bucket: day, label: Week of }
+    params:
+      - { field: week_start, type: date_range }
+      - { field: pillar,     type: select }
+    metrics:
+      - { label: Target,     expr: "sum(quantity)" }
+      - { label: Achieved,   expr: "sum(capped)" }
+      - { label: Hit rate %, expr: "round(100.0 * sum(capped) / sum(quantity), 0)" }
+    chart: { type: line, x: bucket, y: [Hit rate %] }
+    sort: bucket
+
+  targets_by_pillar:
+    title: Target achievement by pillar
+    table: target_weeks
+    group_by: { field: pillar.name, label: Pillar }
+    params:
+      - { field: week_start, type: date_range }
+    metrics:
+      - { label: Weeks,      expr: "count()" }
+      - { label: Target,     expr: "sum(quantity)" }
+      - { label: Achieved,   expr: "sum(capped)" }
+      - { label: Hit rate %, expr: "round(100.0 * sum(capped) / sum(quantity), 0)" }
+    chart: { type: bar, x: bucket, y: [Hit rate %] }
+
+  completed_by_pillar:
+    title: Tasks completed by pillar
+    table: tasks
+    filter: "status == 'completed' && completed_on != null"
+    group_by: { field: pillar.name, label: Pillar }
+    params:
+      - { field: completed_on, type: date_range }
+    metrics:
+      - { label: Completed, expr: "count()" }
+    chart: { type: donut, x: bucket, y: [Completed] }
+
+  completed_by_month:
+    title: Tasks completed per month
+    table: tasks
+    filter: "status == 'completed' && completed_on != null"
+    group_by: { field: completed_on, bucket: month, label: Month }
+    params:
+      - { field: pillar, type: select }
+    metrics:
+      - { label: Completed, expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Completed] }
+
+  project_activity:
+    title: Project activity
+    table: tasks
+    filter: "status == 'completed' && project_id != null"
+    group_by: { field: project.name, label: Project }
+    params:
+      - { field: completed_on, type: date_range }
+      - { field: pillar,       type: select }
+    metrics:
+      - { label: Tasks completed, expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Tasks completed] }
+    sort: Tasks completed
+
+  reviews_history:
+    title: Weekly reviews
+    table: weekly_reviews
+    group_by: { field: week_start, bucket: day, label: Week of }
+    metrics:
+      - { label: Completion %, expr: "max(completion_rate)" }
+      - { label: Targets %,    expr: "max(target_rate)" }
+      - { label: Completed,    expr: "max(completed)" }
+    chart: { type: line, x: bucket, y: [Completion %, Targets %] }
+    sort: bucket
 
 dashboard:
-  title: Team overview
+  greeting: true
+  actions: ["new:tasks", "new:notes", "new:weekly_reviews"]
   cards:
-    - { label: Due today,          report: due_today,      metric: Tasks,            agg: sum, icon: sun,            color: teal }
-    - { label: Overdue tasks,      report: overdue_tasks,  metric: Tasks,            agg: sum, icon: alert-triangle, color: red }
-    - { label: Finished this week, report: done_this_week, metric: Finished,         agg: sum, icon: check,          color: green }
-    - { label: Running goals,      report: goals_running,  metric: Goals,            agg: sum, icon: target,         color: indigo }
-    - { label: Average progress %, report: goals_running,  metric: Average progress, agg: last, icon: chart-bar,     color: grape }
-    - { label: Goals past target,  report: goals_late,     metric: Goals,            agg: sum, icon: clock,          color: orange }
-  charts: [goal_progress, done_by_week, open_by_person, category_progress]
+    - { label: Today,          table: tasks,        view: Today,     icon: sun,            color: teal }
+    - { label: Overdue,        table: tasks,        view: Overdue,   icon: alert-triangle, color: red, alert: true }
+    - { label: Week done %,    report: week_completion,   metric: "Completion %", agg: last, icon: check,  color: green }
+    - { label: Targets %,      report: targets_week_total, metric: "Hit rate %", agg: last,  icon: target, color: green }
+    - { label: Targets behind, table: target_weeks, view: Behind,    icon: clock,          color: orange }
+    - { label: Active projects, table: projects,    view: Active,    icon: briefcase,      color: indigo }
+  lists:
+    - { label: Today, table: tasks, view: Today, limit: 12 }
+    - { label: This week's targets, table: target_weeks, view: This week, limit: 12 }
+    - { label: Pillars, table: pillars, view: Active, limit: 10 }
+    - { label: Active projects, table: projects, view: Active, limit: 6 }
+    - { label: Coming up, table: tasks, view: Upcoming, limit: 6, hide_empty: true }
 
 guide:
-  intro: "Short, step-by-step help. Press ? at the top of any page for the help about that page."
+  intro:
+    en: "Short guides. Press ? at the top of any page for the help about that page."
+    fa: "رهنماهای کوتاه. در هر صفحه ? را در بالا بزنید تا رهنمای همان صفحه را ببینید."
   sections:
-    - title: Every day
+    - title: { en: Every day, fa: هر روز }
       icon: sun
       topics:
-        - id: my_day
-          title: Work through your day
-          summary: "The page the app opens on: what is due today or late, and what you finished today."
-          pages: [tasks]
+        - id: home
+          title: { en: Start your day on Home, fa: روز را با خانه شروع کنید }
+          summary: { en: "Today's tasks, this week's targets and your pillars on one screen.", fa: "کارهای امروز، اهداف این هفته و ستون‌های شما در یک صفحه." }
+          pages: [dashboard]
           steps:
-            - "Open **Tasks**. It opens on the **My day** tab: your tasks that are due today or already late, and the ones you finished today."
-            - "Press **Done** at the end of a row when the task is finished. It stays on the list for the rest of the day, marked Done."
-            - "Click a row to open the task - to read its notes, change the due date, or press **Start** when you begin working on it."
-            - "**Team today** shows the same for everybody. **Overdue**, **Next 7 days** and **My open tasks** are the other everyday tabs."
+            - { en: "**Home** shows how many tasks are for **Today**, how many are **Overdue** (red), how much of this week's tasks and targets is done, and your active projects.", fa: "**خانه** نشان می‌دهد چند کار برای **امروز** است، چند کار **عقب‌افتاده** است (سرخ)، چه اندازه از کارها و اهداف این هفته انجام شده و پروژه‌های فعال شما." }
+            - { en: "Under them: today's tasks with a ✓ to finish each one, this week's targets with **+1**, your pillars and your active projects.", fa: "زیر آن‌ها: کارهای امروز با ✓ برای تمام کردن هر کدام، اهداف این هفته با **+۱**، ستون‌ها و پروژه‌های فعال شما." }
+            - { en: "The buttons at the top write a new task, a note or this week's review.", fa: "دکمه‌های بالا کار تازه، یادداشت یا مرور این هفته را می‌نویسند." }
           tips:
-            - "A task counts as today's when its **Due Date** is today or earlier and it is still open. To do something today, give it today's date."
-            - "Pressed Done by mistake? Open the task and press **Reopen**."
-            - "**Default view** saves the tab and filters you are on as the way this list opens for you."
-
+            - { en: "A week runs from Saturday to Friday.", fa: "هفته از شنبه تا جمعه است." }
         - id: add_task
-          title: Add a task
-          summary: "Every task belongs to a goal and has a size."
+          title: { en: Add a task quickly, fa: کار تازه را زود ثبت کنید }
+          summary: { en: "Only the title is needed.", fa: "فقط عنوان لازم است." }
           pages: [tasks]
-          roles: [manager, member]
           steps:
-            - "On **Tasks**, press **New**."
-            - "Write the **Title** - what has to be done, starting with a verb."
-            - "Pick the **Goal** it belongs to. Only running goals can take new tasks."
-            - "Pick the **Assignee**. Leave it empty and the task is yours."
-            - "Set the **Due Date**, the **Priority**, and the **Size** from 1 (small) to 5 (large)."
-            - "Press **Save**, or **Save & new** to write the next one straight away."
+            - { en: "Tap **New** (the + at the foot of the screen).", fa: "**جدید** را بزنید (+ در پایین صفحه)." }
+            - { en: "Write the **Task**. Pick the **Due date** (Today, Tomorrow...) and the **Priority** if it matters.", fa: "**کار** را بنویسید. اگر لازم است **تاریخ سررسید** (امروز، فردا...) و **اولویت** را انتخاب کنید." }
+            - { en: "Choose its **Pillar**, or open **More details** to put it under a **Project** or an **Area** - the pillar then comes by itself.", fa: "**ستون** آن را انتخاب کنید، یا **جزئیات بیشتر** را باز کنید و آن را زیر یک **پروژه** یا **بخش** بگذارید - ستون خودش می‌آید." }
+            - { en: "Tap **Save**.", fa: "**ذخیره** را بزنید." }
           tips:
-            - "**Size** is how much of the goal the task is. A goal's progress is the size of its finished tasks over the size of all of them, so one large task moves it more than one small one."
-            - "The person you assign a task to gets a notification."
-
+            - { en: "A task without a date waits in the **No date** tab until you give it one.", fa: "کار بدون تاریخ در زبانه **بدون تاریخ** می‌ماند تا برایش تاریخ بدهید." }
+            - { en: "**Counts toward target** (under More details): completing the task adds one to that weekly target.", fa: "**حساب برای هدف** (در جزئیات بیشتر): تمام کردن کار یکی به آن هدف هفتگی اضافه می‌کند." }
         - id: finish_task
-          title: Finish, reopen or cancel a task
-          summary: "The buttons at the top of a task."
+          title: { en: "Finish, start or cancel a task", fa: "تمام کردن، شروع یا لغو کار" }
+          summary: { en: "The ✓ on its card, and the buttons on its page.", fa: "✓ روی کارت آن و دکمه‌های صفحه‌اش." }
           pages: [tasks]
-          roles: [manager, member]
           steps:
-            - "Open the task."
-            - "**Start** moves it to In progress, **Done** finishes it. The day it was finished is kept in **Finished on**."
-            - "**Reopen** puts a finished task back in To do. **Back to to-do** does the same for one in progress."
-            - "**Cancel task** is for work that will not be done. A cancelled task no longer counts in its goal's progress; **Restore** brings it back."
+            - { en: "Tap the ✓ on a task's card when it is done. The time it was completed is kept.", fa: "وقتی کار تمام شد ✓ روی کارت آن را بزنید. زمان تمام شدن نگه داشته می‌شود." }
+            - { en: "Open a task for **Start** (in progress), **Cancel task** or **Reopen**.", fa: "کار را باز کنید برای **شروع** (در جریان)، **لغو کار** یا **باز کردن دوباره**." }
           tips:
-            - "Cancel rather than delete: the goal keeps its history, and the task can be restored."
-
-        - id: task_board
-          title: Move tasks on the board
-          summary: "To do, In progress and Done as columns."
-          pages: ["board:tasks"]
+            - { en: "Cancel rather than delete: a cancelled task is left out of every figure but keeps its history.", fa: "به جای حذف، لغو کنید: کار لغو شده در هیچ رقمی حساب نمی‌شود ولی سابقه‌اش می‌ماند." }
+        - id: task_views
+          title: { en: "Today, upcoming and this week", fa: "امروز، آینده و این هفته" }
+          summary: { en: "The tabs of the task list.", fa: "زبانه‌های فهرست کارها." }
+          pages: [tasks, "board:tasks", "calendar:tasks"]
           steps:
-            - "Open **Task board**. It shows every open task and what was finished in the last week."
-            - "Drag a card to another column to move the task, or press **Done** on the card."
-            - "The tabs and **Filters** work as on the list: **My open tasks** for your own board, or filter by **Goal** for the board of one goal."
-            - "**List** and **Calendar** show the same tasks, filtered the same way."
+            - { en: "**Today**: due today or late and still open, and what you completed today.", fa: "**امروز**: سررسید امروز یا گذشته و هنوز باز، و آنچه امروز تمام کردید." }
+            - { en: "**Upcoming** is the next seven days, **This week** is Saturday to Friday, **Overdue** is late and open.", fa: "**آینده** هفت روز بعدی است، **این هفته** شنبه تا جمعه، **عقب‌افتاده** کارهای دیر و باز." }
+            - { en: "Search with the magnifier; **Filters** narrow by pillar, project, priority or dates.", fa: "با ذره‌بین جستجو کنید؛ **فلترها** بر اساس ستون، پروژه، اولویت یا تاریخ محدود می‌کنند." }
+            - { en: "**Task board** and **Calendar** show the same tasks as columns or on a month.", fa: "**تخته کارها** و **تقویم** همین کارها را به شکل ستون یا روی ماه نشان می‌دهند." }
+        - id: recurring
+          title: { en: Tasks that repeat, fa: کارهای تکراری }
+          summary: { en: "Every day, work days, every week or every month.", fa: "هر روز، روزهای کاری، هر هفته یا هر ماه." }
+          pages: [task_templates]
+          steps:
+            - { en: "Open **Recurring tasks** and tap **New**.", fa: "**کارهای تکراری** را باز کنید و **جدید** را بزنید." }
+            - { en: "Write the **Task**, choose **Repeats** and the **Next date**.", fa: "**کار** را بنویسید، **تکرار** و **تاریخ بعدی** را انتخاب کنید." }
+            - { en: "On that date the task appears in your list, and the next date moves on by itself.", fa: "در آن تاریخ کار در فهرست شما می‌آید و تاریخ بعدی خودش جلو می‌رود." }
           tips:
-            - "A move the rules do not allow snaps back and says why."
-            - "On a phone, tap a card to open the task and use its buttons."
-
-        - id: task_calendar
-          title: See what is due when
-          summary: "Tasks on a month, by due date."
-          pages: ["calendar:tasks"]
+            - { en: "Only one task is made per date: nothing is ever made twice. **Pause** stops it.", fa: "برای هر تاریخ فقط یک کار ساخته می‌شود و هیچ کاری دو بار ساخته نمی‌شود. **توقف** آن را متوقف می‌کند." }
+    - title: { en: The week, fa: هفته }
+      icon: calendar-stats
+      topics:
+        - id: targets
+          title: { en: Set weekly targets, fa: اهداف هفتگی بگذارید }
+          summary: { en: "A commitment per week: 3 workouts, 2 posts.", fa: "تعهد هفتگی: ۳ تمرین، ۲ پست." }
+          pages: [targets]
           steps:
-            - "Open **Calendar**. Each task sits on its due date; the colour is its status."
-            - "Move between months with the arrows; **Today** comes back to this month."
-            - "Use **Filters** to see one person's or one goal's month."
-            - "Click a task to open it."
-
-    - title: Goals
+            - { en: "Open **Weekly targets** and tap **New**.", fa: "**اهداف هفتگی** را باز کنید و **جدید** را بزنید." }
+            - { en: "Write the **Target**, choose its **Pillar**, how many **Per week** and the **Unit**.", fa: "**هدف** را بنویسید، **ستون**، تعداد **در هفته** و **واحد** آن را انتخاب کنید." }
+            - { en: "Tap **Save**. It appears at once in **This week**, and again every Saturday.", fa: "**ذخیره** را بزنید. فوراً در **این هفته** می‌آید و هر شنبه دوباره." }
+          tips:
+            - { en: "Changing a target changes this week and the weeks to come. Past weeks keep what they were.", fa: "تغییر هدف این هفته و هفته‌های بعد را تغییر می‌دهد. هفته‌های گذشته همان می‌مانند." }
+            - { en: "**Pause** a target you are not pursuing for now; **Resume** starts it again from this week.", fa: "هدفی را که فعلاً دنبال نمی‌کنید **توقف** کنید؛ **ادامه** آن را از همین هفته دوباره شروع می‌کند." }
+        - id: this_week
+          title: { en: Track this week, fa: این هفته را دنبال کنید }
+          summary: { en: "+1, linked tasks, on track or behind.", fa: "+۱، کارهای مرتبط، در مسیر یا عقب." }
+          pages: [target_weeks]
+          steps:
+            - { en: "Open **This week** (at the foot of the screen). Each target shows what is done of how many.", fa: "**این هفته** را باز کنید (پایین صفحه). هر هدف نشان می‌دهد چند از چند انجام شده." }
+            - { en: "Tap **+1** when you did one without a task - a workout, a study session.", fa: "وقتی کاری را بدون ثبت کار انجام دادید **+۱** را بزنید - یک تمرین، یک جلسه مطالعه." }
+            - { en: "Tasks linked to the target count by themselves when you complete them.", fa: "کارهای مرتبط با هدف وقتی تمام شوند خودشان حساب می‌شوند." }
+            - { en: "**On track** means you are where the days gone by call for; **Behind** means you are not.", fa: "**در مسیر** یعنی به اندازه روزهای گذشته پیش رفته‌اید؛ **عقب** یعنی نه." }
+          tips:
+            - { en: "Pressed +1 by mistake? Open the target and tap **-1**.", fa: "+۱ را اشتباه زدید؟ هدف را باز کنید و **-۱** را بزنید." }
+        - id: review
+          title: { en: Write the weekly review, fa: مرور هفتگی را بنویسید }
+          summary: { en: "The numbers of the week beside what you think of it.", fa: "ارقام هفته کنار نظر شما درباره آن." }
+          pages: [weekly_reviews]
+          steps:
+            - { en: "On Friday, tap **Weekly review** on Home.", fa: "روز جمعه **مرور هفتگی** را در خانه بزنید." }
+            - { en: "Answer the six questions - what you accomplished, missed, what distracted you, what you learned, what to improve, and your three priorities for next week. Tap **Save**.", fa: "به شش سؤال جواب دهید - چه انجام دادید، چه نشد، چه حواس شما را پرت کرد، چه یاد گرفتید، چه را بهتر کنید و سه اولویت هفته آینده. **ذخیره** را بزنید." }
+            - { en: "The review shows the week's figures: tasks planned and completed, targets achieved, projects completed.", fa: "مرور ارقام هفته را نشان می‌دهد: کارهای برنامه‌ریزی شده و تمام شده، اهداف رسیده، پروژه‌های تکمیل شده." }
+            - { en: "The buttons at the top open the week's tasks, completed tasks and targets.", fa: "دکمه‌های بالا کارهای هفته، کارهای تمام شده و اهداف را باز می‌کنند." }
+          tips:
+            - { en: "Any day of the week will do: the review is filed under the week's Saturday. One review per week.", fa: "هر روز هفته می‌شود: مرور زیر شنبه همان هفته ثبت می‌شود. هر هفته یک مرور." }
+    - title: { en: Plan, fa: برنامه }
       icon: target
       topics:
-        - id: new_goal
-          title: Set a goal
-          summary: "Goals come first; tasks are how they get done."
-          pages: [goals]
-          roles: [manager, member]
+        - id: pillars
+          title: { en: Pillars and areas, fa: ستون‌ها و بخش‌ها }
+          summary: { en: "The parts of your life everything is filed under.", fa: "بخش‌های زندگی که همه چیز زیر آن‌ها ثبت می‌شود." }
+          pages: [pillars, areas]
           steps:
-            - "Open **Goals** and press **New**."
-            - "Write the **Goal** as an outcome - \"Launch the new website\", not \"Website\"."
-            - "Pick its **Category** and its **Owner** - the one person who answers for it."
-            - "Set the **Target Date** and, in **Description**, why it matters."
-            - "Press **Save**, then add its tasks: on **Tasks** press **New** and pick this goal."
+            - { en: "Everyone starts with five pillars: Health, Career, Reputation, Knowledge and Production.", fa: "هر کس با پنج ستون شروع می‌کند: سلامتی، شغل، اعتبار، دانش و تولید." }
+            - { en: "Open a pillar to rename it, change its **Order** or **Archive** it. Its history stays.", fa: "ستون را باز کنید تا نامش را عوض کنید، **ترتیب** آن را تغییر دهید یا **بایگانی** کنید. سابقه‌اش می‌ماند." }
+            - { en: "**Areas** are the parts of a pillar - Sleep or MMA under Health, LinkedIn under Career.", fa: "**بخش‌ها** قسمت‌های یک ستون هستند - خواب یا ورزش رزمی زیر سلامتی، لینکدین زیر شغل." }
           tips:
-            - "A goal starts as Active. Make it **Planned** with **Back to planned** if work has not begun."
-
-        - id: goal_progress
-          title: Read a goal's progress
-          summary: "The percentage, and what is behind it."
-          pages: [goals]
+            - { en: "A pillar's percentage is this week's targets achieved in it. A pillar with no target this week shows no percentage.", fa: "درصد ستون، اهداف رسیده این هفته در آن است. ستونی که این هفته هدف ندارد درصد نشان نمی‌دهد." }
+        - id: projects
+          title: { en: Projects, fa: پروژه‌ها }
+          summary: { en: "Status, next action, deadline.", fa: "وضعیت، قدم بعدی، مهلت." }
+          pages: [projects, "board:projects"]
           steps:
-            - "Open **Goals**. The list opens on **Running** goals, each with its progress bar and the number of open tasks."
-            - "Click a goal for its page: progress at the top, the plan, the task counts, and its tasks underneath."
-            - "**Open in Tasks** above the task table opens the goal's tasks on the task list - and from there **Board** shows them as a board."
+            - { en: "Open **Projects** and tap **New**: name, pillar, status, the **Next action** and the **Deadline**.", fa: "**پروژه‌ها** را باز کنید و **جدید** را بزنید: نام، ستون، وضعیت، **قدم بعدی** و **مهلت**." }
+            - { en: "**Start**, **Put on hold** and **Mark completed** are on the project's page.", fa: "**شروع**، **متوقف کن** و **تکمیل شد** در صفحه پروژه هستند." }
+            - { en: "Only **Active** projects (in progress) appear on Home.", fa: "فقط پروژه‌های **فعال** (در جریان) در خانه می‌آیند." }
           tips:
-            - "Progress is the size of the finished tasks over the size of all the goal's tasks. Cancelled tasks are left out."
-            - "**Past target date** lists the running goals whose date has gone by. **My goals** are the ones you own."
-
-        - id: goal_board
-          title: Move goals on the goal board
-          summary: "Planned, Active, Achieved and Dropped as columns."
-          pages: ["board:goals"]
+            - { en: "**Tasks done** is the share of its tasks completed - not how finished the project is. You decide when it is completed.", fa: "**کارهای انجام شده** سهم کارهای تمام شده آن است - نه اینکه پروژه چقدر تمام شده. تکمیل شدن را شما تصمیم می‌گیرید." }
+        - id: notes
+          title: { en: Notes, fa: یادداشت‌ها }
+          summary: { en: "Ideas and notes, under a pillar or a project.", fa: "ایده‌ها و یادداشت‌ها، زیر ستون یا پروژه." }
+          pages: [notes]
           steps:
-            - "Open **Goal board**. Each card shows the goal's progress, owner and target date."
-            - "Drag a card to **Active** to start a planned goal, or to **Achieved** when it is done."
-            - "Click a card to open the goal."
-
-        - id: achieve_goal
-          title: Achieve, drop or reopen a goal
-          summary: "Closing a goal properly."
-          pages: [goals]
-          roles: [manager, member]
+            - { en: "Tap **Note** on Home, write it and tap **Save**.", fa: "در خانه **یادداشت** را بزنید، بنویسید و **ذخیره** کنید." }
+            - { en: "**Pin** keeps a note in the **Pinned** tab; **Archive** takes it off the list.", fa: "**سنجاق** یادداشت را در زبانه **سنجاق شده** نگه می‌دارد؛ **بایگانی** آن را از فهرست برمی‌دارد." }
+        - id: reports
+          title: { en: Reports, fa: گزارش‌ها }
+          summary: { en: "Weeks and months compared.", fa: "مقایسه هفته‌ها و ماه‌ها." }
+          pages: [reports]
           steps:
-            - "Open the goal."
-            - "**Mark achieved** closes it and keeps the date. It is refused while the goal has open tasks: finish or cancel them first."
-            - "**Drop** is for a goal that will not be pursued. **Reopen** brings an achieved or dropped goal back to Active."
+            - { en: "**Reports** compares weeks: tasks planned and completed, target achievement, by pillar, by month and by project.", fa: "**گزارش‌ها** هفته‌ها را مقایسه می‌کند: کارهای برنامه‌ریزی شده و تمام شده، رسیدن به اهداف، بر اساس ستون، ماه و پروژه." }
+            - { en: "Most reports can be narrowed to dates or a pillar.", fa: "بیشتر گزارش‌ها را می‌توان به تاریخ یا یک ستون محدود کرد." }
           tips:
-            - "New tasks cannot be added to an achieved or dropped goal. Reopen it first."
-
-        - id: categories
-          title: Keep the categories
-          summary: "The areas goals are grouped by."
-          pages: [categories]
-          steps:
-            - "Open **Categories**. Each shows how many of its goals are running and achieved."
-            - "Click one to see its goals and their progress."
-            - "**New** adds a category; **Edit** renames one."
-          tips:
-            - "Reports > **Progress by category** compares them."
-
-    - title: The team
-      icon: users
-      topics:
-        - id: assign_task
-          title: Hand a task to somebody
-          summary: "Changing who does it."
-          pages: [tasks]
-          roles: [manager, member]
-          steps:
-            - "Open the task and change **Assignee**."
-            - "Press **Save**. The new person gets a notification, and the task moves to their My day when it is due."
-
-        - id: reminders
-          title: Reminders
-          summary: "The bell at the top."
-          pages: [notifications]
-          steps:
-            - "The bell shows what is new for you: a task handed to you, a task due today or tomorrow, a task that is overdue."
-            - "A goal's owner is told when its target date is a week away, and when it has passed."
-            - "Click a reminder to open the task or the goal."
-          tips:
-            - "Reminders for due and overdue tasks come once a day, for goals once a week."
-
-        - id: overview
-          title: See how the team is doing
-          summary: "The dashboard and the reports."
-          pages: [dashboard, reports]
-          steps:
-            - "**Dashboard** shows today's numbers: tasks due today, overdue, finished this week, running goals and their average progress."
-            - "**Reports** has the detail: open and overdue tasks by person, tasks finished per week and by person, progress of every running goal and by category."
-            - "Most reports can be narrowed by date, goal or person, and exported."
-
-        - id: find_your_way
-          title: Find your way around
-          summary: "The menu, search and help - the things on every page."
-          pages: [settings]
-          steps:
-            - "The menu on the side lists everything you may open. On a phone, open it with the menu button at the top."
-            - "Press **Ctrl K** (or the search box at the top) to jump to a page or find a task or a goal by name."
-            - "Press **?** at the top of any page to read how that page works."
-          tips:
-            - "Dark mode and the look of the app are in **Settings > Preferences**. They only change your own screen."
-            - "What you can do depends on your role: a viewer reads everything and changes nothing."
+            - { en: "The app works offline: what you add without a connection is sent when it is back.", fa: "برنامه بدون انترنت هم کار می‌کند: آنچه بدون اتصال ثبت می‌کنید وقتی اتصال برگشت فرستاده می‌شود." }

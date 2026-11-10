@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ActionIcon,
   Anchor,
   Badge,
   Box,
@@ -24,19 +25,20 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowsSort, IconCalendar, IconCheck, IconChevronDown, IconChevronUp, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconLayoutColumns, IconListCheck, IconPlayerPlay, IconPlus, IconPrinter, IconRefresh, IconSearch, IconX } from '@tabler/icons-react';
-import { apiGet, apiPut, apiDownload } from '../../api/client.js';
+import { IconAlertTriangle, IconArrowsSort, IconCalendar, IconChevronDown, IconChevronUp, IconFilter, IconLayoutColumns, IconListCheck, IconPlus, IconRefresh, IconSearch, IconX } from '@tabler/icons-react';
+import { apiGet, apiPut } from '../../api/client.js';
 import { notifications } from '@mantine/notifications';
 import { useListDefaults } from '../../hooks/useFieldDefaults.js';
 import FilterBar from '../../components/FilterBar.jsx';
+import ChipRow from '../../components/ChipRow.jsx';
 import { activeFilterCount, readFilters, resolvePeriods, writeFilters } from '../../api/listParams.js';
 import { formatInteger, formatValue } from '../../format.js';
 import { styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
+import RecordCard from '../../components/RecordCard.jsx';
 import { useMediaQuery } from '@mantine/hooks';
 import { useT } from '../../i18n.jsx';
-import QuickStep from '../../components/QuickStep.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 
 const PAGE_SIZES = ['25', '50', '100', '200'];
@@ -55,28 +57,6 @@ const COLUMNS = [
     fit: "name",
   },
   {
-    key: "goal_label",
-    // labelKey is what a translation overrides; label is the English
-    // text the schema produced, used when there is no translation.
-    labelKey: "tasks.goal",
-    label: "Goal",
-    kind: "string",
-    numeric: false,
-    isLink: false,
-    fit: "name",
-  },
-  {
-    key: "assignee_label",
-    // labelKey is what a translation overrides; label is the English
-    // text the schema produced, used when there is no translation.
-    labelKey: "tasks.assignee",
-    label: "Assignee",
-    kind: "string",
-    numeric: false,
-    isLink: false,
-    fit: "name",
-  },
-  {
     key: "priority",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
@@ -86,7 +66,8 @@ const COLUMNS = [
     numeric: false,
     isLink: false,
     fit: "nowrap",
-    enumValues: ["low", "normal", "high", "urgent"],
+    enumValues: ["low", "medium", "high", "urgent"],
+    colors: { "high": "orange", "low": "gray", "medium": "blue", "urgent": "red" },
   },
   {
     key: "due_date",
@@ -100,6 +81,28 @@ const COLUMNS = [
     fit: "nowrap",
   },
   {
+    key: "pillar_label",
+    // labelKey is what a translation overrides; label is the English
+    // text the schema produced, used when there is no translation.
+    labelKey: "tasks.pillar",
+    label: "Pillar",
+    kind: "string",
+    numeric: false,
+    isLink: false,
+    fit: "name",
+  },
+  {
+    key: "project_label",
+    // labelKey is what a translation overrides; label is the English
+    // text the schema produced, used when there is no translation.
+    labelKey: "tasks.project",
+    label: "Project",
+    kind: "string",
+    numeric: false,
+    isLink: false,
+    fit: "name",
+  },
+  {
     key: "status",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
@@ -109,9 +112,27 @@ const COLUMNS = [
     numeric: false,
     isLink: false,
     fit: "nowrap",
-    enumValues: ["todo", "doing", "done", "cancelled"],
+    enumValues: ["todo", "in_progress", "completed", "cancelled"],
+    colors: { "cancelled": "gray", "completed": "green", "in_progress": "blue", "todo": "gray" },
   },
 ];
+
+// ui.sorts: what a phone's Sort chip offers.
+const SORTS = [{ key: "due_date", dir: "asc", labelKey: "tasks.due_date", label: "Due Date" }, { key: "priority", dir: "desc", labelKey: "tasks.priority", label: "Priority" }, { key: "completed_at", dir: "desc", labelKey: "tasks.completed_at", label: "Completed At" }];
+
+// ui.card: a phone draws each row as a card (components/RecordCard.jsx).
+const CARD = {
+  title: { key: "title", labelKey: "tasks.title", label: "Title", kind: "string" },
+  subtitle: { key: "project_label", labelKey: "tasks.project", label: "Project", kind: "string" },
+  badge: { key: "closed", labelKey: "tasks.closed", label: "Closed", kind: "enum", enumValues: ["completed", "cancelled"], colors: { "cancelled": "gray", "completed": "green" } },
+  meta: [{ key: "due_date", labelKey: "tasks.due_date", label: "Due Date", kind: "date" }, { key: "pillar_label", labelKey: "tasks.pillar", label: "Pillar", kind: "string" }, { key: "estimate", labelKey: "tasks.estimate", label: "Estimate", kind: "enum", enumValues: ["m15", "m30", "h1", "h2", "h4", "d1"] }],
+  button: { table: "tasks", labelKey: "button.Done", label: "Done", text: "", color: "green", set: (row) => ({ "status": "completed" }), show: (row) => Boolean(((row.status === "todo") || (row.status === "in_progress"))) },
+};
+
+function SkeletonCards() {
+  return [0, 1, 2, 3].map((i) => <Skeleton key={i} height={68} radius="md" />);
+}
+
 
 // Compiled from this table's ui.filters. The FilterBar renders these; the
 // API independently rejects any filter key not declared here.
@@ -127,36 +148,57 @@ const FILTERS = [
     labelKey: "tasks.status",
     label: "Status",
     type: "multiselect",
-    options: [{ value: "todo", labelKey: "tasks.status.todo", label: "todo" }, { value: "doing", labelKey: "tasks.status.doing", label: "doing" }, { value: "done", labelKey: "tasks.status.done", label: "done" }, { value: "cancelled", labelKey: "tasks.status.cancelled", label: "cancelled" }],
-  },
-  {
-    field: "goal",
-    labelKey: "tasks.goal",
-    label: "Goal",
-    type: "select",
-    optionsTable: "goals",
-    optionsLabelKey: "title",
-  },
-  {
-    field: "assignee",
-    labelKey: "tasks.assignee",
-    label: "Assignee",
-    type: "select",
-    optionsTable: "users",
-    optionsLabelKey: "id",
-    me: true,
+    options: [{ value: "todo", labelKey: "tasks.status.todo", label: "todo" }, { value: "in_progress", labelKey: "tasks.status.in_progress", label: "in_progress" }, { value: "completed", labelKey: "tasks.status.completed", label: "completed" }, { value: "cancelled", labelKey: "tasks.status.cancelled", label: "cancelled" }],
   },
   {
     field: "priority",
     labelKey: "tasks.priority",
     label: "Priority",
+    type: "multiselect",
+    options: [{ value: "low", labelKey: "tasks.priority.low", label: "low" }, { value: "medium", labelKey: "tasks.priority.medium", label: "medium" }, { value: "high", labelKey: "tasks.priority.high", label: "high" }, { value: "urgent", labelKey: "tasks.priority.urgent", label: "urgent" }],
+  },
+  {
+    field: "pillar",
+    labelKey: "tasks.pillar",
+    label: "Pillar",
     type: "select",
-    options: [{ value: "low", labelKey: "tasks.priority.low", label: "low" }, { value: "normal", labelKey: "tasks.priority.normal", label: "normal" }, { value: "high", labelKey: "tasks.priority.high", label: "high" }, { value: "urgent", labelKey: "tasks.priority.urgent", label: "urgent" }],
+    optionsTable: "pillars",
+    optionsLabelKey: "name",
+  },
+  {
+    field: "project",
+    labelKey: "tasks.project",
+    label: "Project",
+    type: "select",
+    optionsTable: "projects",
+    optionsLabelKey: "name",
+  },
+  {
+    field: "area",
+    labelKey: "tasks.area",
+    label: "Area",
+    type: "select",
+    optionsTable: "areas",
+    optionsLabelKey: "title",
+  },
+  {
+    field: "target",
+    labelKey: "tasks.target",
+    label: "Target",
+    type: "select",
+    optionsTable: "targets",
+    optionsLabelKey: "name",
   },
   {
     field: "due_date",
     labelKey: "tasks.due_date",
     label: "Due Date",
+    type: "date_range",
+  },
+  {
+    field: "completed_on",
+    labelKey: "tasks.completed_on",
+    label: "Completed On",
     type: "date_range",
   },
   {
@@ -166,15 +208,27 @@ const FILTERS = [
     type: "boolean",
   },
   {
+    field: "upcoming",
+    labelKey: "tasks.upcoming",
+    label: "Upcoming",
+    type: "boolean",
+  },
+  {
+    field: "this_week",
+    labelKey: "tasks.this_week",
+    label: "This Week",
+    type: "boolean",
+  },
+  {
     field: "overdue",
     labelKey: "tasks.overdue",
     label: "Overdue",
     type: "boolean",
   },
   {
-    field: "upcoming",
-    labelKey: "tasks.upcoming",
-    label: "Upcoming",
+    field: "no_date",
+    labelKey: "tasks.no_date",
+    label: "No Date",
     type: "boolean",
   },
   {
@@ -183,27 +237,7 @@ const FILTERS = [
     label: "Is Open",
     type: "boolean",
   },
-  {
-    field: "current",
-    labelKey: "tasks.current",
-    label: "Current",
-    type: "boolean",
-  },
 ];
-
-// workflow.quick: every row carries the moves into these states as
-// buttons - the same compiled moves the route enforces.
-const TRANSITIONS = [
-  { from: "todo", to: "doing", labelKey: "transition.tasks.todo.doing", label: "Start", color: "brand", confirm: false, Icon: IconPlayerPlay },
-  { from: "todo", to: "done", labelKey: "transition.tasks.todo.done", label: "Done", color: "green", confirm: false, Icon: IconCheck },
-  { from: "doing", to: "done", labelKey: "transition.tasks.doing.done", label: "Done", color: "green", confirm: false, Icon: IconCheck },
-  { from: "doing", to: "todo", labelKey: "transition.tasks.doing.todo", label: "Back to to-do", color: "brand", confirm: false },
-  { from: "done", to: "todo", labelKey: "transition.tasks.done.todo", label: "Reopen", color: "brand", confirm: false },
-  { from: "todo", to: "cancelled", labelKey: "transition.tasks.todo.cancelled", label: "Cancel task", color: "red", confirm: true },
-  { from: "doing", to: "cancelled", labelKey: "transition.tasks.doing.cancelled", label: "Cancel task", color: "red", confirm: true },
-  { from: "cancelled", to: "todo", labelKey: "transition.tasks.cancelled.todo", label: "Restore", color: "brand", confirm: false },
-];
-const QUICK = ["done"];
 
 // Enum values get a stable color by position rather than a semantic one -
 // the schema says what the values are, never what they mean, and a
@@ -211,6 +245,7 @@ const QUICK = ["done"];
 const BADGE_COLORS = ['blue', 'teal', 'orange', 'grape', 'cyan', 'pink', 'lime', 'indigo'];
 
 function badgeColor(column, value) {
+  if (column.colors?.[value]) return column.colors[value];
   const i = column.enumValues?.indexOf(value) ?? -1;
   return i < 0 ? 'gray' : BADGE_COLORS[i % BADGE_COLORS.length];
 }
@@ -224,12 +259,13 @@ function humanizeValue(value) {
 // ui.views: tabs above the list, each the filter state it writes - the
 // same state the Filters panel keeps in the URL.
 const VIEWS = [
-  { key: 'v0', labelKey: "view.tasks.My day", label: "My day", state: { "assignee": "me", "today": "true" }, isDefault: true },
-  { key: 'v1', labelKey: "view.tasks.Team today", label: "Team today", state: { "today": "true" }, isDefault: false },
-  { key: 'v2', labelKey: "view.tasks.Overdue", label: "Overdue", state: { "overdue": "true" }, isDefault: false },
-  { key: 'v3', labelKey: "view.tasks.Next 7 days", label: "Next 7 days", state: { "upcoming": "true" }, isDefault: false },
-  { key: 'v4', labelKey: "view.tasks.My open tasks", label: "My open tasks", state: { "assignee": "me", "is_open": "true" }, isDefault: false },
-  { key: 'v5', labelKey: "view.tasks.Open or just finished", label: "Open or just finished", state: { "current": "true" }, isDefault: false },
+  { key: 'v0', labelKey: "view.tasks.Today", label: "Today", state: { "today": "true" }, isDefault: true },
+  { key: 'v1', labelKey: "view.tasks.Upcoming", label: "Upcoming", state: { "upcoming": "true" }, isDefault: false },
+  { key: 'v2', labelKey: "view.tasks.This week", label: "This week", state: { "this_week": "true" }, isDefault: false },
+  { key: 'v3', labelKey: "view.tasks.Overdue", label: "Overdue", state: { "overdue": "true" }, isDefault: false, color: "red" },
+  { key: 'v4', labelKey: "view.tasks.No date", label: "No date", state: { "no_date": "true" }, isDefault: false },
+  { key: 'v5', labelKey: "view.tasks.Open", label: "Open", state: { "is_open": "true" }, isDefault: false },
+  { key: 'v6', labelKey: "view.tasks.Completed", label: "Completed", state: { "status": { in: "completed" } }, isDefault: false },
 ];
 
 // Which view the filters currently are, if any: every field the view sets
@@ -258,7 +294,6 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const canCreate = user?.permissions?.tasks?.create === 'true';
-  const canUpdate = user?.permissions?.tasks?.update !== 'false';
   // The URL is the single source of truth for page, size, sort, search,
   // and filters - so a view survives a refresh, works as a shared link,
   // and can be handed straight to export and print.
@@ -267,10 +302,12 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
   const page = Number(searchParams.get('page') ?? 1);
   const perPage = Number(searchParams.get('per_page') ?? DEFAULT_PAGE_SIZE);
   const sortKey = searchParams.get('sort') ?? "due_date";
-  const sortDir = searchParams.get('dir') ?? 'asc';
+  const sortDir = searchParams.get('dir') ?? "asc";
   const urlQuery = searchParams.get('q') ?? '';
   const filterState = readFilters(searchParams);
   const activeFilters = activeFilterCount(filterState);
+  // The tab on screen is not counted as a filter somebody added.
+  const extraFilters = activeFilters - Object.keys(VIEWS.find((v) => v.key === activeView(filterState))?.state ?? {}).length;
   const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0);
   // The table's other screens open narrowed the way this one is: a board
   // of one goal's tasks is still that goal's on the list and the calendar.
@@ -341,6 +378,8 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
   // Local state so typing stays responsive; only the debounced value is
   // pushed into the URL.
   const [search, setSearch] = useState(urlQuery);
+  // A phone keeps the search behind an icon: filters come first there.
+  const [searchOpen, setSearchOpen] = useState(false);
   const [debouncedSearch] = useDebouncedValue(search, 250);
 
   useEffect(() => {
@@ -393,34 +432,6 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / perPage));
-
-  const [exporting, setExporting] = useState(null);
-
-  // The export takes the URL's own parameters, so it returns exactly what
-  // is on screen - every filter and the sort, but the whole result set
-  // rather than the current page.
-  async function exportAs(format) {
-    setExporting(format);
-    try {
-      const params = new URLSearchParams(searchParams);
-      params.delete('page');
-      params.delete('per_page');
-      const { truncated } = await apiDownload(`/tasks/export.${format}?${params.toString()}`);
-      if (truncated) {
-        notifications.show({
-          color: 'yellow',
-          title: t('ui.export_truncated', 'Export truncated'),
-          message: t('ui.export_truncated_body', 'Only the first {count} rows were included.', {
-            count: formatInteger(Number(truncated)),
-          }),
-        });
-      }
-    } catch (err) {
-      notifications.show({ color: 'red', title: t('ui.could_not_export', 'Could not export'), message: err.message });
-    } finally {
-      setExporting(null);
-    }
-  }
   const isFiltered = activeFilters > 0 || urlQuery !== '';
 
   if (error) {
@@ -450,7 +461,7 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
         color={"teal"}
         count={isLoading ? null : total}
         icon={<IconListCheck size={22} stroke={1.7} />}
-        subtitle={isFiltered ? t('ui.filtered_view', 'Filtered view') : undefined}
+        subtitle={undefined}
         actions={
           <>
             {!embedded && !onOpen && (
@@ -463,13 +474,18 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
                 {t('ui.calendar_view', 'Calendar')}
               </Button>
             )}
+            {phone && (
+              <ActionIcon variant={searchOpen || search ? 'light' : 'default'} size="lg" onClick={() => setSearchOpen((o) => !o)} aria-label={t('ui.search', 'Search')}>
+                <IconSearch size={18} />
+              </ActionIcon>
+            )}
             <Button
-              variant={activeFilters > 0 ? 'light' : 'default'}
+              variant={extraFilters > 0 ? 'light' : 'default'}
               leftSection={<IconFilter size={16} />}
               onClick={() => setFiltersOpen((o) => !o)}
             >
               {t('ui.filters', 'Filters')}
-              {activeFilters > 0 ? ` (${activeFilters})` : ''}
+              {extraFilters > 0 ? ` (${extraFilters})` : ''}
             </Button>
             {!pickerOrTab && (
               <Menu position="bottom-end">
@@ -493,46 +509,6 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
                 </Menu.Dropdown>
               </Menu>
             )}
-            <Menu position="bottom-end">
-              <Menu.Target>
-                <Button
-                  variant="default"
-                  leftSection={<IconFileExport size={16} />}
-                  loading={exporting !== null}
-                  disabled={total === 0}
-                >
-                  {t('ui.export', 'Export')}
-                </Button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Label>
-                  {total.toLocaleString()} {total === 1 ? t('ui.row', 'row') : t('ui.rows', 'rows')}
-                  {isFiltered ? ` (${t('ui.filtered', 'filtered')})` : ''}
-                </Menu.Label>
-                <Menu.Item leftSection={<IconFileTypeCsv size={16} />} onClick={() => exportAs('csv')}>
-                  {t('ui.csv', 'CSV')}
-                </Menu.Item>
-                <Menu.Item leftSection={<IconFileSpreadsheet size={16} />} onClick={() => exportAs('xlsx')}>
-                  {t('ui.excel', 'Excel')}
-                </Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
-
-            {/* The current filters go along, so the printed sheet is the
-                view on screen rather than the whole table. */}
-            <Tooltip label={t('ui.print', 'Print')}>
-              <Button
-                component={Link}
-                to={`/tasks/print?${printParams(searchParams)}`}
-                target="_blank"
-                variant="default"
-                px="sm"
-                disabled={total === 0}
-                aria-label={t('ui.print', 'Print')}
-              >
-                <IconPrinter size={16} />
-              </Button>
-            </Tooltip>
             {canCreate && (
               <Button
                 {...(onNew ? { onClick: onNew } : { component: Link, to: '/tasks/new' })}
@@ -545,7 +521,9 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
         }
       />
 
+      {(!phone || searchOpen || search) && (
       <TextInput
+        autoFocus={phone && searchOpen && !search}
         placeholder={`${t('ui.search', 'Search')} ${title.toLowerCase()}…`}
         value={search}
         onChange={(event) => setSearch(event.currentTarget.value)}
@@ -560,7 +538,9 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
           ) : null
         }
       />
+      )}
 
+      {!phone && (
       <ScrollArea type="never">
         <SegmentedControl
           value={currentView ?? ''}
@@ -573,15 +553,46 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
           ]}
         />
       </ScrollArea>
+      )}
+      {phone && (
+        <ChipRow
+          views={[{ key: 'all', label: t('ui.all', 'All') }, ...VIEWS.map((v) => ({ key: v.key, label: t(v.labelKey, v.label), color: v.color }))]}
+          activeView={currentView}
+          onView={(key) => update((params) => writeFilters(params, key === 'all' ? {} : VIEWS.find((v) => v.key === key)?.state ?? {}))}
+          sorts={SORTS}
+          sort={{ key: sortKey, dir: sortDir }}
+          onSort={(key, dir) => update((params) => { params.set('sort', key); params.set('dir', dir); })}
+        />
+      )}
 
       <FilterBar
         filters={FILTERS}
         opened={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
         state={filterState}
+        viewState={VIEWS.find((v) => v.key === currentView)?.state}
         onChange={(next) => update((params) => writeFilters(params, next))}
         onClear={() => update((params) => writeFilters(params, {}))}
       />
 
+      {phone && (
+        <Stack gap={8} className="record-cards">
+          {isLoading ? (
+            <SkeletonCards />
+          ) : rows.length === 0 ? (
+            <Paper {...styleTokens.surface} p={0}>
+              <EmptyState
+                title={t('ui.nothing_yet', 'Nothing here yet')}
+                message={t('ui.nothing_yet_hint', 'No {records} have been added yet.', { records: title.toLowerCase() })}
+                icon={<IconListCheck size={28} stroke={1.5} />}
+              />
+            </Paper>
+          ) : (
+            rows.map((row) => <RecordCard key={row.id} row={row} spec={CARD} to={`/tasks/${row.id}`} onOpen={onOpen} />)
+          )}
+        </Stack>
+      )}
+      {!(phone) && (
       <Paper {...styleTokens.surface} p={0} style={{ overflow: 'hidden' }}>
         <Table.ScrollContainer minWidth={phone ? 0 : 640} className="thin-scroll">
           <Table {...styleTokens.table} className="data-table stack-table" data-head={styleTokens.table.head} stickyHeader>
@@ -603,7 +614,6 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
                     </Group>
                   </Table.Th>
                 ))}
-                {!onOpen && <Table.Th w={1} aria-label={t('ui.next_step', 'Next step')} />}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -611,7 +621,7 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
                 <SkeletonRows />
               ) : rows.length === 0 ? (
                 <Table.Tr>
-                  <Table.Td colSpan={COLUMNS.length + 1} p={0}>
+                  <Table.Td colSpan={COLUMNS.length} p={0}>
                     <EmptyState
                       filtered={isFiltered}
                       onClear={isFiltered ? clearAll : undefined}
@@ -663,13 +673,6 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
                         <Cell row={row} col={col} onOpen={onOpen} />
                       </Table.Td>
                     ))}
-                    {!onOpen && (
-                      <Table.Td data-actions onClick={(e) => e.stopPropagation()}>
-                        {canUpdate && (
-                          <QuickStep table="tasks" row={row} field="status" transitions={TRANSITIONS} to={QUICK} role={user?.role} />
-                        )}
-                      </Table.Td>
-                    )}
                   </Table.Tr>
                 ))
               )}
@@ -677,7 +680,9 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
           </Table>
         </Table.ScrollContainer>
       </Paper>
+      )}
 
+      {!(phone && pageCount <= 1) && (
       <Group justify="space-between" wrap="wrap" gap="sm">
         <Group gap="xs" wrap="nowrap">
           <Text size="sm" c="dimmed">
@@ -705,6 +710,7 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
           />
         )}
       </Group>
+      )}
 
       {/* @custom:start(page) */}
       {/* Extra content for this page goes here; preserved on regeneration. */}
@@ -713,15 +719,6 @@ export default function TasksList({ embedded = false, onOpen, onNew } = {}) {
   );
 }
 
-
-// Paging is meaningless on paper: the print view takes the filters and
-// the sort, and prints all of what they select.
-function printParams(searchParams) {
-  const params = new URLSearchParams(searchParams);
-  params.delete('page');
-  params.delete('per_page');
-  return params.toString();
-}
 
 function SortIndicator({ active, dir }) {
   if (!active) return <IconArrowsSort size={14} opacity={0.35} />;
@@ -752,7 +749,7 @@ function Cell({ row, col, onOpen }) {
     );
   }
 
-  const text = formatValue(value, col.kind);
+  const text = formatValue(value, col.kind, col.key);
   if (col.isLink) {
     if (onOpen) {
       return (

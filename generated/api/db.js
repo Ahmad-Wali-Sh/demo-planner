@@ -266,13 +266,10 @@ async function seedUsers() {
   const insert = `INSERT INTO users (username, password, role_id, active, name)
      VALUES (?, ?, ?, ?, ?)`;
 
-  await db.run(insert, ["admin", bcrypt.hashSync("admin$8", 10), await roleId("admin"), 1, "Ahmad Noori"]);
-  await db.run(insert, ["manager", bcrypt.hashSync("manager$8", 10), await roleId("manager"), 1, "Laila Karimi"]);
+  await db.run(insert, ["admin", bcrypt.hashSync("admin$8", 10), await roleId("admin"), 1, "Karim Rahimi"]);
   await db.run(insert, ["sara", bcrypt.hashSync("sara$8", 10), await roleId("member"), 1, "Sara Ahmadi"]);
-  await db.run(insert, ["omid", bcrypt.hashSync("omid$8", 10), await roleId("member"), 1, "Omid Rahimi"]);
-  await db.run(insert, ["viewer", bcrypt.hashSync("viewer$8", 10), await roleId("viewer"), 1, "Farid Sultani"]);
 
-  console.log('seeded 5 user account(s) - the user table was empty');
+  console.log('seeded 2 user account(s) - the user table was empty');
 }
 
 // Said on every startup until the password is changed. A well-known
@@ -298,40 +295,104 @@ async function warnDefaultPassword() {
 async function seed() {
   await seedIfEmpty("roles", ["name"], async () => [
     ["admin"],
-    ["manager"],
     ["member"],
-    ["viewer"],
   ]);
   await seedIfEmpty("role_permissions", ["role_id", "table_name", "can_create", "can_read", "can_update", "can_delete"], async () => [
-    [1, "categories", "true", "true", "true", "true"],
-    [1, "goals", "true", "true", "true", "true"],
+    [1, "areas", "true", "true", "true", "true"],
+    [1, "notes", "true", "true", "true", "true"],
+    [1, "pillars", "true", "true", "true", "true"],
+    [1, "projects", "true", "true", "true", "true"],
     [1, "settings", "true", "true", "true", "true"],
+    [1, "target_weeks", "true", "true", "true", "true"],
+    [1, "targets", "true", "true", "true", "true"],
+    [1, "task_templates", "true", "true", "true", "true"],
     [1, "tasks", "true", "true", "true", "true"],
     [1, "users", "true", "true", "true", "true"],
-    [2, "categories", "true", "true", "true", "true"],
-    [2, "goals", "true", "true", "true", "true"],
+    [1, "weekly_reviews", "true", "true", "true", "true"],
+    [2, "areas", "true", "true", "true", "true"],
+    [2, "notes", "true", "true", "true", "true"],
+    [2, "pillars", "true", "true", "true", "true"],
+    [2, "projects", "true", "true", "true", "true"],
+    [2, "target_weeks", "true", "true", "true", "true"],
+    [2, "targets", "true", "true", "true", "true"],
+    [2, "task_templates", "true", "true", "true", "true"],
     [2, "tasks", "true", "true", "true", "true"],
-    [2, "users", "false", "true", "own", "false"],
-    [3, "categories", "false", "true", "false", "false"],
-    [3, "goals", "true", "true", "true", "false"],
-    [3, "tasks", "true", "true", "true", "own"],
-    [3, "users", "false", "true", "own", "false"],
-    [4, "categories", "false", "true", "false", "false"],
-    [4, "goals", "false", "true", "false", "false"],
-    [4, "tasks", "false", "true", "false", "false"],
-    [4, "users", "false", "true", "own", "false"],
+    [2, "users", "false", "own", "own", "false"],
+    [2, "weekly_reviews", "true", "true", "true", "true"],
   ]);
-  await seedIfEmpty("settings", ["id", "app_name", "team_name"], async () => [
-    [1, "Goal Planner", "Noor Digital"],
+  await seedIfEmpty("settings", ["id", "app_name"], async () => [
+    [1, "Sharify Planner"],
   ]);
-  await seedIfEmpty("categories", ["description", "name"], async () => [
-    ["What we build and ship", "Product"],
-    ["Sales, support and the people who pay us", "Customers"],
-    ["Being found and being remembered", "Marketing"],
-    ["Hiring, learning and how we work", "Team"],
-    ["Money in, money out, and the paperwork", "Finance"],
-    ["Health, study and life outside the office", "Personal"],
-  ]);
+}
+
+// user_seed: the rows every person starts with in a private table (their
+// five areas of life). Written for an account when it is made, and on
+// start for every account that owns no row of that table yet - so a
+// person who has rows of their own is never given the defaults again.
+const USER_SEEDS = [
+  ["pillars", "owner_id", ["color", "description", "name", "sort_order"], [
+    ["green", "Sleep, exercise, food, well-being, family", "Health", 1],
+    ["blue", "Profile, applications, network, freelance work", "Career", 2],
+    ["grape", "Content, publishing, personal brand", "Reputation", 3],
+    ["orange", "Study, courses, books, research", "Knowledge", 4],
+    ["teal", "The products and the client work you ship", "Production", 5],
+  ]],
+];
+
+async function seedUser(userId) {
+  for (const [table, owner, columns, rows] of USER_SEEDS) {
+    if (await db.get(`SELECT 1 FROM ${table} WHERE ${owner} = ? LIMIT 1`, [userId])) continue;
+    for (const values of rows) {
+      await db.run(
+        `INSERT INTO ${table} (${owner}, ${columns.join(', ')}) VALUES (?, ${columns.map(() => '?').join(', ')})`,
+        [userId, ...values],
+      );
+    }
+  }
+}
+
+async function seedEveryUser() {
+  for (const { id } of await db.all('SELECT id FROM users ORDER BY id')) await seedUser(id);
+}
+
+// A table added to app.yaml after the database was made: the roles:
+// block's grants for it, on the next start. Only for a table no role has
+// a single grant on yet - one that has any is the administrator's
+// (Settings > Roles), and is never re-granted behind their back.
+const TABLE_GRANTS = [
+  ["admin", "areas", "true", "true", "true", "true"],
+  ["admin", "notes", "true", "true", "true", "true"],
+  ["admin", "pillars", "true", "true", "true", "true"],
+  ["admin", "projects", "true", "true", "true", "true"],
+  ["admin", "settings", "true", "true", "true", "true"],
+  ["admin", "target_weeks", "true", "true", "true", "true"],
+  ["admin", "targets", "true", "true", "true", "true"],
+  ["admin", "task_templates", "true", "true", "true", "true"],
+  ["admin", "tasks", "true", "true", "true", "true"],
+  ["admin", "users", "true", "true", "true", "true"],
+  ["admin", "weekly_reviews", "true", "true", "true", "true"],
+  ["member", "areas", "true", "true", "true", "true"],
+  ["member", "notes", "true", "true", "true", "true"],
+  ["member", "pillars", "true", "true", "true", "true"],
+  ["member", "projects", "true", "true", "true", "true"],
+  ["member", "target_weeks", "true", "true", "true", "true"],
+  ["member", "targets", "true", "true", "true", "true"],
+  ["member", "task_templates", "true", "true", "true", "true"],
+  ["member", "tasks", "true", "true", "true", "true"],
+  ["member", "users", "false", "own", "own", "false"],
+  ["member", "weekly_reviews", "true", "true", "true", "true"],
+];
+
+async function grantNewTables() {
+  const known = new Set((await db.all('SELECT DISTINCT table_name FROM role_permissions')).map((r) => r.table_name));
+  for (const [role, table, c, r, u, d] of TABLE_GRANTS) {
+    if (known.has(table)) continue;
+    await db.run(
+      `INSERT INTO role_permissions (role_id, table_name, can_create, can_read, can_update, can_delete)
+       SELECT id, ?, ?, ?, ?, ? FROM roles WHERE name = ?`,
+      [table, c, r, u, d, role],
+    );
+  }
 }
 
 // ready settles once the database is migrated and seeded. server.js
@@ -340,8 +401,10 @@ async function seed() {
 const ready = (async () => {
   await runMigrations();
   await seed();
+  await grantNewTables();
   await seedUsers();
   await warnDefaultPassword();
+  await seedEveryUser();
 })();
 
-module.exports = { db, toSQLite, DB_PATH, ready, now, today, daysAgo, pgToolTarget };
+module.exports = { db, toSQLite, DB_PATH, ready, now, today, daysAgo, pgToolTarget, seedUser };
