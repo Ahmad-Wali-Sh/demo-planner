@@ -8,14 +8,16 @@
 // A card that added up rows itself could disagree with the chart directly
 // below it, which is the one thing a dashboard must never do.
 import { useQuery } from '@tanstack/react-query';
-import { Box, Group, Paper, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core';
-import { IconAlertTriangle, IconChartBar, IconCheck, IconClock, IconDashboard, IconSun, IconTarget, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react';
+import { Link } from 'react-router-dom';
+import { Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Text, Title, UnstyledButton } from '@mantine/core';
+import { IconAlertTriangle, IconBriefcase, IconCheck, IconChevronRight, IconClock, IconDashboard, IconListCheck, IconNotebook, IconNotes, IconPlus, IconSun, IconTarget, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react';
 import { apiGet } from '../api/client.js';
-import { formatDecimal, formatInteger } from '../format.js';
+import { formatDate, formatDecimal, formatInteger, toISODate } from '../format.js';
+import { writeFilters } from '../api/listParams.js';
+import RecordCard from '../components/RecordCard.jsx';
 import { accentVars, styleTokens } from '../theme.js';
 import PageHeader from '../components/PageHeader.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-import ReportChart from '../components/ReportChart.jsx';
 import { useT } from '../i18n.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 
@@ -30,108 +32,194 @@ function forRole(entry, role) {
 
 const CARDS = [
   {
-    labelKey: "card.Due today",
-    label: "Due today",
-    report: "due_today",
-    metric: "tasks",
+    labelKey: "card.Today",
+    label: "Today",
+    report: "",
+    metric: "",
     kind: "int",
-    agg: "sum",
+    agg: "",
     color: "teal",
+    table: "tasks",
+    state: { "today": "true" },
+    alert: false,
     roles: [],
     Icon: IconSun,
   },
   {
-    labelKey: "card.Overdue tasks",
-    label: "Overdue tasks",
-    report: "overdue_tasks",
-    metric: "tasks",
+    labelKey: "card.Overdue",
+    label: "Overdue",
+    report: "",
+    metric: "",
     kind: "int",
-    agg: "sum",
+    agg: "",
     color: "red",
+    table: "tasks",
+    state: { "overdue": "true" },
+    alert: true,
     roles: [],
     Icon: IconAlertTriangle,
   },
   {
-    labelKey: "card.Finished this week",
-    label: "Finished this week",
-    report: "done_this_week",
-    metric: "finished",
-    kind: "int",
-    agg: "sum",
+    labelKey: "card.Week done %",
+    label: "Week done %",
+    report: "week_completion",
+    metric: "completion",
+    kind: "decimal",
+    percent: true,
+    agg: "last",
     color: "green",
     roles: [],
     Icon: IconCheck,
   },
   {
-    labelKey: "card.Running goals",
-    label: "Running goals",
-    report: "goals_running",
-    metric: "goals",
-    kind: "int",
-    agg: "sum",
-    color: "indigo",
+    labelKey: "card.Targets %",
+    label: "Targets %",
+    report: "targets_week_total",
+    metric: "hit_rate",
+    kind: "decimal",
+    percent: true,
+    agg: "last",
+    color: "green",
     roles: [],
     Icon: IconTarget,
   },
   {
-    labelKey: "card.Average progress %",
-    label: "Average progress %",
-    report: "goals_running",
-    metric: "average_progress",
-    kind: "decimal",
-    agg: "last",
-    color: "grape",
-    roles: [],
-    Icon: IconChartBar,
-  },
-  {
-    labelKey: "card.Goals past target",
-    label: "Goals past target",
-    report: "goals_late",
-    metric: "goals",
+    labelKey: "card.Targets behind",
+    label: "Targets behind",
+    report: "",
+    metric: "",
     kind: "int",
-    agg: "sum",
+    agg: "",
     color: "orange",
+    table: "target_weeks",
+    state: { "is_current": "true", "status": { in: "behind" } },
+    alert: false,
     roles: [],
     Icon: IconClock,
   },
+  {
+    labelKey: "card.Active projects",
+    label: "Active projects",
+    report: "",
+    metric: "",
+    kind: "int",
+    agg: "",
+    color: "indigo",
+    table: "projects",
+    state: { "status": { in: "in_progress" } },
+    alert: false,
+    roles: [],
+    Icon: IconBriefcase,
+  },
 ];
 
-const CHARTS = [
+
+// dashboard.lists: the first rows of a list view, as cards.
+const LISTS = [
   {
-    name: "goal_progress",
-    title: "Progress of running goals",
-    type: "bar",
-    series: ["progress"],
+    labelKey: "card.Today",
+    label: "Today",
+    table: "tasks",
+    state: { "today": "true" },
+    limit: 12,
+    sort: "due_date",
+    dir: "asc",
+    hideEmpty: false,
     roles: [],
+    card: {
+  title: { key: "title", labelKey: "tasks.title", label: "Title", kind: "string" },
+  subtitle: { key: "project_label", labelKey: "tasks.project", label: "Project", kind: "string" },
+  badge: { key: "closed", labelKey: "tasks.closed", label: "Closed", kind: "enum", enumValues: ["completed", "cancelled"], colors: { "cancelled": "gray", "completed": "green" } },
+  meta: [{ key: "due_date", labelKey: "tasks.due_date", label: "Due Date", kind: "date" }, { key: "pillar_label", labelKey: "tasks.pillar", label: "Pillar", kind: "string" }, { key: "estimate", labelKey: "tasks.estimate", label: "Estimate", kind: "enum", enumValues: ["m15", "m30", "h1", "h2", "h4", "d1"] }],
+  button: { table: "tasks", labelKey: "button.Done", label: "Done", text: "", color: "green", set: (row) => ({ "status": "completed" }), show: (row) => Boolean(((row.status === "todo") || (row.status === "in_progress"))) },
+},
   },
   {
-    name: "done_by_week",
-    title: "Tasks finished per week",
-    type: "bar",
-    series: ["finished"],
+    labelKey: "card.This week's targets",
+    label: "This week's targets",
+    table: "target_weeks",
+    state: { "is_current": "true" },
+    limit: 12,
+    sort: "week_start",
+    dir: "desc",
+    hideEmpty: false,
     roles: [],
+    card: {
+  title: { key: "name", labelKey: "target_weeks.name", label: "Name", kind: "string" },
+  subtitle: { key: "pillar_label", labelKey: "target_weeks.pillar", label: "Pillar", kind: "string" },
+  badge: { key: "status", labelKey: "target_weeks.status", label: "Status", kind: "enum", enumValues: ["met", "on_track", "behind", "missed"], colors: { "behind": "orange", "met": "green", "missed": "red", "on_track": "blue" } },
+  meta: [{ key: "achieved", labelKey: "target_weeks.achieved", label: "Achieved", kind: "int" }, { key: "quantity", labelKey: "target_weeks.quantity", label: "Quantity", kind: "int" }, { key: "pct", labelKey: "target_weeks.pct", label: "Pct", kind: "decimal", percent: true }],
+  button: { table: "target_weeks", labelKey: "button.+1", label: "+1", text: "+1", color: "green", set: (row) => ({ "done": (Number(row?.["done"]) || 0) + 1 }), show: () => true },
+},
   },
   {
-    name: "open_by_person",
-    title: "Open tasks by person",
-    type: "bar",
-    series: ["tasks"],
+    labelKey: "card.Pillars",
+    label: "Pillars",
+    table: "pillars",
+    state: { "archived": "false" },
+    limit: 10,
+    sort: "sort_order",
+    dir: "asc",
+    hideEmpty: false,
     roles: [],
+    card: {
+  title: { key: "name", labelKey: "pillars.name", label: "Name", kind: "string" },
+  subtitle: { key: "description", labelKey: "pillars.description", label: "Description", kind: "string" },
+  meta: [{ key: "week_pct", labelKey: "pillars.week_pct", label: "Week Pct", kind: "decimal", percent: true }, { key: "done_this_week", labelKey: "pillars.done_this_week", label: "Done This Week", kind: "int" }, { key: "open_tasks", labelKey: "pillars.open_tasks", label: "Open Tasks", kind: "int" }, { key: "active_projects", labelKey: "pillars.active_projects", label: "Active Projects", kind: "int" }],
+},
   },
   {
-    name: "category_progress",
-    title: "Progress by category",
-    type: "bar",
-    series: ["average_progress"],
+    labelKey: "card.Active projects",
+    label: "Active projects",
+    table: "projects",
+    state: { "status": { in: "in_progress" } },
+    limit: 6,
+    sort: "deadline",
+    dir: "asc",
+    hideEmpty: false,
     roles: [],
+    card: {
+  title: { key: "name", labelKey: "projects.name", label: "Name", kind: "string" },
+  subtitle: { key: "next_action", labelKey: "projects.next_action", label: "Next Action", kind: "string" },
+  badge: { key: "status", labelKey: "projects.status", label: "Status", kind: "enum", enumValues: ["backlog", "planned", "in_progress", "on_hold", "completed"], colors: { "backlog": "gray", "completed": "teal", "in_progress": "green", "on_hold": "yellow", "planned": "blue" } },
+  meta: [{ key: "pillar_label", labelKey: "projects.pillar", label: "Pillar", kind: "string" }, { key: "deadline", labelKey: "projects.deadline", label: "Deadline", kind: "date" }, { key: "progress", labelKey: "projects.progress", label: "Progress", kind: "decimal", percent: true }, { key: "tasks_open", labelKey: "projects.tasks_open", label: "Tasks Open", kind: "int" }],
+},
   },
+  {
+    labelKey: "card.Coming up",
+    label: "Coming up",
+    table: "tasks",
+    state: { "upcoming": "true" },
+    limit: 6,
+    sort: "due_date",
+    dir: "asc",
+    hideEmpty: true,
+    roles: [],
+    card: {
+  title: { key: "title", labelKey: "tasks.title", label: "Title", kind: "string" },
+  subtitle: { key: "project_label", labelKey: "tasks.project", label: "Project", kind: "string" },
+  badge: { key: "closed", labelKey: "tasks.closed", label: "Closed", kind: "enum", enumValues: ["completed", "cancelled"], colors: { "cancelled": "gray", "completed": "green" } },
+  meta: [{ key: "due_date", labelKey: "tasks.due_date", label: "Due Date", kind: "date" }, { key: "pillar_label", labelKey: "tasks.pillar", label: "Pillar", kind: "string" }, { key: "estimate", labelKey: "tasks.estimate", label: "Estimate", kind: "enum", enumValues: ["m15", "m30", "h1", "h2", "h4", "d1"] }],
+  button: { table: "tasks", labelKey: "button.Done", label: "Done", text: "", color: "green", set: (row) => ({ "status": "completed" }), show: (row) => Boolean(((row.status === "todo") || (row.status === "in_progress"))) },
+},
+  },
+];
+
+// dashboard.actions: a new record, one tap from home.
+const ACTIONS = [
+  { table: "tasks", color: "teal", Icon: IconListCheck },
+  { table: "notes", color: "yellow", Icon: IconNotes },
+  { table: "weekly_reviews", color: "violet", Icon: IconNotebook },
 ];
 
 export default function Dashboard() {
   const t = useT();
   const { user } = useAuth();
   const role = user?.role;
+  // A tile, a list or a button over a table this role cannot read (or
+  // create in) is not drawn; the list route would refuse it anyway.
+  const canRead = (table) => !user?.permissions || user.permissions[table]?.read !== 'false';
+  const canCreate = (table) => !user?.permissions || user.permissions[table]?.create === 'true';
 
   // Which reports this role may actually run. The API decides; the page
   // only avoids drawing a card that would 403.
@@ -142,43 +230,63 @@ export default function Dashboard() {
 
   const allowed = new Set((available?.data ?? []).map((r) => r.name));
 
-  const cards = CARDS.filter((c) => allowed.has(c.report) && forRole(c, role));
+  const cards = CARDS.filter((c) => (c.table ? canRead(c.table) : allowed.has(c.report)) && forRole(c, role));
 
-  const charts = CHARTS.filter((c) => allowed.has(c.name) && forRole(c, role));
+  const lists = LISTS.filter((l) => canRead(l.table) && forRole(l, role));
+  const actions = ACTIONS.filter((a) => canCreate(a.table));
   // A role allowed to see nothing gets a sentence saying so, rather than
   // a heading over an empty page that looks like a failed load.
   const nothingVisible =
-    !isLoading && cards.length === 0 && charts.length === 0;
+    !isLoading && cards.length === 0 && lists.length === 0 && actions.length === 0;
 
   return (
     <Stack gap="lg">
-      <PageHeader
-        title={t('ui.dashboard', "Team overview")}
-        icon={<IconDashboard size={22} stroke={1.7} />}
-        subtitle={t('ui.dashboard_subtitle', 'An overview of what is happening right now.')}
-      />
+      <Stack gap={0} className="home-greeting">
+        <Text size="sm" c="dimmed">
+          {formatDate(toISODate(new Date()))}
+        </Text>
+        <Title order={2}>{t('ui.hello', 'Hello, {name}', { name: user?.name || user?.username || '' })}</Title>
+      </Stack>
+      {actions.length > 0 && (
+        <div className="home-actions">
+          {actions.map((a) => (
+            <Button
+              key={a.table}
+              component={Link}
+              to={`/${a.table}/new`}
+              variant="light"
+              color={a.color === 'brand' ? undefined : a.color}
+              radius="md"
+              className="home-action"
+              leftSection={a.Icon ? <a.Icon size={20} stroke={1.8} /> : <IconPlus size={20} />}
+            >
+              {/* A button's word starts with a capital ("Task", not "task"). */}
+              {t(`record.${a.table}`, a.table).replace(/^\p{Ll}/u, (c) => c.toUpperCase())}
+            </Button>
+          ))}
+        </div>
+      )}
 
       {isLoading ? (
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md">
+        <SimpleGrid cols={{ base: 2, sm: 2, lg: 4 }} spacing="md">
           {cards.map((c) => (
             <Skeleton key={c.label} height={96} />
           ))}
         </SimpleGrid>
       ) : (
         cards.length > 0 && (
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md">
+          <SimpleGrid cols={{ base: 2, sm: 2, lg: 4 }} spacing="sm" className="home-cards">
             {cards.map((card) => (
+              card.table ? <TileCard key={card.labelKey} card={card} /> :
               <StatCard key={`${card.report}.${card.metric}`} card={card} />
             ))}
           </SimpleGrid>
         )
       )}
 
-      <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
-        {charts.map((chart) => (
-          <ReportChart key={chart.name} report={chart} />
-        ))}
-      </SimpleGrid>
+      {lists.map((list) => (
+        <HomeList key={list.labelKey} list={list} />
+      ))}
       {nothingVisible && (
         <Paper {...styleTokens.surface}>
           <EmptyState
@@ -193,6 +301,95 @@ export default function Dashboard() {
     </Stack>
   );
 }
+// A tile is the number of rows in a list view - the list route's own
+// total, so whatever this role may not see is not counted - and a tap
+// opens that view. An alert tile turns red while it is above zero.
+function TileCard({ card }) {
+  const t = useT();
+  const filters = writeFilters(new URLSearchParams(), card.state);
+  const query = new URLSearchParams(filters);
+  query.set('per_page', '1');
+  const { data, isLoading } = useQuery({
+    queryKey: [card.table, 'count', filters.toString()],
+    queryFn: () => apiGet(`/${card.table}?${query}`),
+    staleTime: 30 * 1000,
+  });
+  const n = data?.total ?? null;
+  const hot = card.alert && n > 0;
+  const color = hot ? 'red' : card.color;
+  return (
+    <UnstyledButton
+      component={Link}
+      to={`/${card.table}${filters.toString() ? `?${filters}` : ''}`}
+      className="home-tile"
+      data-alert={hot || undefined}
+      style={{ ...accentVars(color, 'page'), '--stat-accent': `var(--mantine-color-${color}-filled)` }}
+    >
+      <Group justify="space-between" wrap="nowrap" align="flex-start" gap={6}>
+        {isLoading ? (
+          <Box className="shimmer" h={30} w={48} style={{ borderRadius: 6 }} />
+        ) : (
+          <Text fz={28} fw={800} lh={1.1} className="home-tile-figure">
+            {n === null ? '—' : formatInteger(n)}
+          </Text>
+        )}
+        {card.Icon && (
+          <span className="page-icon-tile">
+            <card.Icon size={18} stroke={1.8} />
+          </span>
+        )}
+      </Group>
+      <Text size="sm" fw={600} mt={6} lineClamp={2} className="home-tile-label">
+        {t(card.labelKey, card.label)}
+      </Text>
+    </UnstyledButton>
+  );
+}
+
+// One home list: the first rows of a list view as cards, and "See all"
+// opening the view itself.
+function HomeList({ list }) {
+  const t = useT();
+  const filters = writeFilters(new URLSearchParams(), list.state);
+  const query = new URLSearchParams(filters);
+  query.set('per_page', String(list.limit));
+  query.set('sort', list.sort);
+  query.set('dir', list.dir);
+  const { data, isLoading } = useQuery({
+    queryKey: [list.table, 'home', query.toString()],
+    queryFn: () => apiGet(`/${list.table}?${query}`),
+    staleTime: 30 * 1000,
+  });
+  const rows = data?.data ?? [];
+  if (list.hideEmpty && !isLoading && rows.length === 0) return null;
+  return (
+    <Stack gap={8}>
+      <Group justify="space-between" wrap="nowrap">
+        <Text fw={700}>{t(list.labelKey, list.label)}</Text>
+        <Button
+          component={Link}
+          to={`/${list.table}${filters.toString() ? `?${filters}` : ''}`}
+          variant="light"
+          size="compact-sm"
+          radius="xl"
+          rightSection={<IconChevronRight size={14} className="flip-rtl" />}
+        >
+          {t('ui.see_all', 'See all')}{data?.total > 0 ? ` (${formatInteger(data.total)})` : ''}
+        </Button>
+      </Group>
+      {isLoading ? (
+        <Skeleton height={64} radius="md" />
+      ) : rows.length === 0 ? (
+        <Text size="sm" c="dimmed">
+          {t('ui.nothing_here', 'Nothing here')}
+        </Text>
+      ) : (
+        rows.map((row) => <RecordCard key={row.id} row={row} spec={list.card} to={`/${list.table}/${row.id}`} />)
+      )}
+    </Stack>
+  );
+}
+
 
 function StatCard({ card }) {
   const t = useT();
@@ -226,9 +423,11 @@ function StatCard({ card }) {
             <Text fz={30} fw={700} lh={1.1} style={{ fontVariantNumeric: 'tabular-nums' }}>
               {value === null
                 ? '—'
-                : card.kind === 'int'
-                  ? formatInteger(value)
-                  : formatDecimal(value)}
+                : card.percent
+                  ? `${formatInteger(Math.round(Number(value)))}%`
+                  : card.kind === 'int'
+                    ? formatInteger(value)
+                    : formatDecimal(value)}
             </Text>
           )}
           {delta !== null && <Delta value={delta} />}

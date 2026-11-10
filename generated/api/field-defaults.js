@@ -14,9 +14,15 @@ const { hasFullAccess } = require('./permissions.js');
 const router = express.Router();
 
 const FIELDS = {
-  categories: ["name", "description"],
-  goals: ["title", "category_id", "owner_id", "priority", "start_date", "target_date", "achieved_on"],
-  tasks: ["title", "goal_id", "assignee_id", "due_date", "priority", "weight", "done_on"],
+  areas: ["pillar_id", "name", "archived"],
+  notes: ["title", "pinned", "archived", "pillar_id", "project_id"],
+  pillars: ["name", "description", "color", "sort_order", "archived"],
+  projects: ["name", "pillar_id", "status", "next_action", "deadline", "priority", "start_date", "completed_on", "area_id"],
+  target_weeks: ["done", "name", "unit", "quantity", "week_start", "target_id", "pillar_id"],
+  targets: ["name", "pillar_id", "quantity", "unit", "active"],
+  task_templates: ["title", "every", "next_date", "pillar_id", "active", "priority", "estimate", "area_id", "project_id", "target_id"],
+  tasks: ["title", "due_date", "priority", "pillar_id", "status", "estimate", "area_id", "project_id", "target_id"],
+  weekly_reviews: ["week_start"],
 };
 
 // A list's default filters and sort live in the same table under a field

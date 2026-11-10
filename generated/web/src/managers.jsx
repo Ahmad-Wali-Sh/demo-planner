@@ -28,12 +28,24 @@ import { Button, Group, Modal, Stack } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { IconPlus } from '@tabler/icons-react';
 import { useT } from './i18n.jsx';
-import CategoriesList from './pages/categories/List.jsx';
-import CategoriesForm from './pages/categories/Form.jsx';
-import GoalsList from './pages/goals/List.jsx';
-import GoalsForm from './pages/goals/Form.jsx';
+import AreasList from './pages/areas/List.jsx';
+import AreasForm from './pages/areas/Form.jsx';
+import NotesList from './pages/notes/List.jsx';
+import NotesForm from './pages/notes/Form.jsx';
+import PillarsList from './pages/pillars/List.jsx';
+import PillarsForm from './pages/pillars/Form.jsx';
+import ProjectsList from './pages/projects/List.jsx';
+import ProjectsForm from './pages/projects/Form.jsx';
+import TargetWeeksList from './pages/target_weeks/List.jsx';
+import TargetWeeksForm from './pages/target_weeks/Form.jsx';
+import TargetsList from './pages/targets/List.jsx';
+import TargetsForm from './pages/targets/Form.jsx';
+import TaskTemplatesList from './pages/task_templates/List.jsx';
+import TaskTemplatesForm from './pages/task_templates/Form.jsx';
 import TasksList from './pages/tasks/List.jsx';
 import TasksForm from './pages/tasks/Form.jsx';
+import WeeklyReviewsList from './pages/weekly_reviews/List.jsx';
+import WeeklyReviewsForm from './pages/weekly_reviews/Form.jsx';
 
 // How deep the picker stack is. Modals nest - a customer needs a town,
 // a town needs an area - and Mantine gives every Modal the same z-index,
@@ -44,23 +56,59 @@ import TasksForm from './pages/tasks/Form.jsx';
 const DepthContext = createContext(0);
 
 export const MANAGERS = {
-  categories: {
-    title: "Categories",
-    titleKey: "categories",
-    List: CategoriesList,
-    Form: CategoriesForm,
+  areas: {
+    title: "Areas",
+    titleKey: "areas",
+    List: AreasList,
+    Form: AreasForm,
   },
-  goals: {
-    title: "Goals",
-    titleKey: "goals",
-    List: GoalsList,
-    Form: GoalsForm,
+  notes: {
+    title: "Notes",
+    titleKey: "notes",
+    List: NotesList,
+    Form: NotesForm,
+  },
+  pillars: {
+    title: "Pillars",
+    titleKey: "pillars",
+    List: PillarsList,
+    Form: PillarsForm,
+  },
+  projects: {
+    title: "Projects",
+    titleKey: "projects",
+    List: ProjectsList,
+    Form: ProjectsForm,
+  },
+  target_weeks: {
+    title: "Target Weeks",
+    titleKey: "target_weeks",
+    List: TargetWeeksList,
+    Form: TargetWeeksForm,
+  },
+  targets: {
+    title: "Targets",
+    titleKey: "targets",
+    List: TargetsList,
+    Form: TargetsForm,
+  },
+  task_templates: {
+    title: "Task Templates",
+    titleKey: "task_templates",
+    List: TaskTemplatesList,
+    Form: TaskTemplatesForm,
   },
   tasks: {
     title: "Tasks",
     titleKey: "tasks",
     List: TasksList,
     Form: TasksForm,
+  },
+  weekly_reviews: {
+    title: "Weekly Reviews",
+    titleKey: "weekly_reviews",
+    List: WeeklyReviewsList,
+    Form: WeeklyReviewsForm,
   },
 };
 

@@ -28,7 +28,7 @@ export const PICKER_LISTS = ['typed', 'open'];
 // The look: one of the whole themes theme.js carries, the schema's own
 // first. A stored style or accent from before looks is ignored rather
 // than migrated - a look moves every one of those at once.
-export const THEMES = ["clarity", "ocean", "forest", "sunset", "graphite", "midnight", "aurora", "royal"];
+export const THEMES = ["graphite", "clarity", "ocean", "forest", "sunset", "ledger", "midnight", "aurora", "royal"];
 
 const DEFAULTS = {
   // Which numerals dates and numbers are written in. `native` means the
@@ -43,7 +43,7 @@ const DEFAULTS = {
   // what you want when the value is going to be read next to the
   // database.
   dateStyle: 'short',
-  theme: "clarity",
+  theme: "graphite",
   // Some readers pick from short lists by eye and want them on entering
   // the field; others type a few letters and find a list of everything
   // in the way. The schema's ui.pickers is where they start.

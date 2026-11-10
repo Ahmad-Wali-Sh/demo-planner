@@ -15,7 +15,7 @@
 //      read-only. Accounts a visitor creates are ordinary accounts.
 const { db } = require('./db.js');
 
-const SEEDED = ["admin", "manager", "sara", "omid", "viewer"];
+const SEEDED = ["admin", "sara"];
 
 // The shared accounts' ids and roles, looked up by login. Cached for a
 // minute: a reset restores the same ids, and a regenerate restarts us.
