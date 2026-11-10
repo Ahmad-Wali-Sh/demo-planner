@@ -19,7 +19,7 @@ import { useState } from 'react';
 import { Alert, Button, Card, Group, Loader, Menu, Stack, Table, Text } from '@mantine/core';
 import { IconArrowLeft, IconArrowRight, IconBookmark, IconChartBar, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconX } from '@tabler/icons-react';
 import { apiDownload, apiGet } from '../../api/client.js';
-import { formatDecimal, formatFigure, formatInteger, isFigureKey } from '../../format.js';
+import { formatDecimal, formatInteger } from '../../format.js';
 import { bucketLabel } from '../../charts.js';
 import { styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
@@ -36,213 +36,215 @@ import { useT } from '../../i18n.jsx';
 // dashboard hands it. Two shapes for one component is how a component
 // ends up reading `report.series` on an object that has none.
 const DEFINITIONS = {
-  completed_by_month: {
-    name: "completed_by_month",
-    title: "Tasks completed per month",
-    bucket: "month",
-    groupLabel: "Month",
-    metrics: [{ key: "completed", label: "Completed", kind: "int" }],
-    // Compiled from params:. The same descriptor shape a list page
-    // compiles from ui.filters, because it is the same filter bar.
-    params: [
-      {
-        field: "pillar",
-        labelKey: "tasks.pillar",
-        label: "Pillar",
-        type: "select",
-        optionsTable: "pillars",
-        optionsLabelKey: "name",
-      },
-    ],
-    type: "bar",
-    series: ["completed"],
-  },
-  completed_by_pillar: {
-    name: "completed_by_pillar",
-    title: "Tasks completed by pillar",
+  category_progress: {
+    name: "category_progress",
+    title: "Progress by category",
     bucket: "none",
-    groupLabel: "Pillar",
-    metrics: [{ key: "completed", label: "Completed", kind: "int" }],
-    // Compiled from params:. The same descriptor shape a list page
-    // compiles from ui.filters, because it is the same filter bar.
-    params: [
-      {
-        field: "completed_on",
-        labelKey: "tasks.completed_on",
-        label: "Completed On",
-        type: "date_range",
-      },
-    ],
-    type: "donut",
-    series: ["completed"],
+    groupLabel: "Category",
+    metrics: [{ key: "average_progress", label: "Average progress %", kind: "decimal" }, { key: "goals", label: "Goals", kind: "int" }],
+    type: "bar",
+    series: ["average_progress"],
   },
-  completed_by_week: {
-    name: "completed_by_week",
-    title: "Tasks completed per week",
-    bucket: "day",
-    groupLabel: "Week of",
-    metrics: [{ key: "completed", label: "Completed", kind: "int" }],
+  done_by_person: {
+    name: "done_by_person",
+    title: "Tasks finished by person",
+    bucket: "none",
+    groupLabel: "Person",
+    metrics: [{ key: "finished", label: "Finished", kind: "int" }, { key: "size", label: "Size", kind: "int" }],
     // Compiled from params:. The same descriptor shape a list page
     // compiles from ui.filters, because it is the same filter bar.
     params: [
       {
-        field: "completed_on",
-        labelKey: "tasks.completed_on",
-        label: "Completed On",
+        field: "done_on",
+        labelKey: "tasks.done_on",
+        label: "Done On",
         type: "date_range",
       },
       {
-        field: "pillar",
-        labelKey: "tasks.pillar",
-        label: "Pillar",
+        field: "goal",
+        labelKey: "tasks.goal",
+        label: "Goal",
         type: "select",
-        optionsTable: "pillars",
-        optionsLabelKey: "name",
+        optionsTable: "goals",
+        optionsLabelKey: "title",
       },
     ],
     type: "bar",
-    series: ["completed"],
+    series: ["finished"],
+  },
+  done_by_week: {
+    name: "done_by_week",
+    title: "Tasks finished per week",
+    bucket: "week",
+    groupLabel: "Week",
+    metrics: [{ key: "finished", label: "Finished", kind: "int" }, { key: "size", label: "Size", kind: "int" }],
+    // Compiled from params:. The same descriptor shape a list page
+    // compiles from ui.filters, because it is the same filter bar.
+    params: [
+      {
+        field: "done_on",
+        labelKey: "tasks.done_on",
+        label: "Done On",
+        type: "date_range",
+      },
+      {
+        field: "assignee",
+        labelKey: "tasks.assignee",
+        label: "Assignee",
+        type: "select",
+        optionsTable: "users",
+        optionsLabelKey: "id",
+      },
+      {
+        field: "goal",
+        labelKey: "tasks.goal",
+        label: "Goal",
+        type: "select",
+        optionsTable: "goals",
+        optionsLabelKey: "title",
+      },
+    ],
+    type: "bar",
+    series: ["finished"],
   },
   done_this_week: {
     name: "done_this_week",
-    title: "Completed this week",
+    title: "Finished in the last 7 days",
     bucket: "none",
-    groupLabel: "Pillar",
-    metrics: [{ key: "completed", label: "Completed", kind: "int" }],
-    type: "bar",
-    series: ["completed"],
+    groupLabel: "Person",
+    metrics: [{ key: "finished", label: "Finished", kind: "int" }],
   },
-  planned_vs_done: {
-    name: "planned_vs_done",
-    title: "Planned and completed per week",
-    bucket: "day",
-    groupLabel: "Week of",
-    metrics: [{ key: "planned", label: "Planned", kind: "int" }, { key: "completed", label: "Completed", kind: "int" }, { key: "completion", label: "Completion %", kind: "decimal" }],
+  due_today: {
+    name: "due_today",
+    title: "Due today",
+    bucket: "none",
+    groupLabel: "Person",
+    metrics: [{ key: "tasks", label: "Tasks", kind: "int" }],
+    type: "bar",
+    series: ["tasks"],
+  },
+  goal_progress: {
+    name: "goal_progress",
+    title: "Progress of running goals",
+    bucket: "none",
+    groupLabel: "Goal",
+    metrics: [{ key: "progress", label: "Progress %", kind: "decimal" }, { key: "open_tasks", label: "Open tasks", kind: "int" }],
     // Compiled from params:. The same descriptor shape a list page
     // compiles from ui.filters, because it is the same filter bar.
     params: [
+      {
+        field: "category",
+        labelKey: "goals.category",
+        label: "Category",
+        type: "select",
+        optionsTable: "categories",
+        optionsLabelKey: "name",
+      },
+      {
+        field: "owner",
+        labelKey: "goals.owner",
+        label: "Owner",
+        type: "select",
+        optionsTable: "users",
+        optionsLabelKey: "id",
+      },
+    ],
+    type: "bar",
+    series: ["progress"],
+  },
+  goals_by_status: {
+    name: "goals_by_status",
+    title: "Goals by status",
+    bucket: "none",
+    groupLabel: "Status",
+    metrics: [{ key: "goals", label: "Goals", kind: "int" }],
+    type: "donut",
+    series: ["goals"],
+  },
+  goals_late: {
+    name: "goals_late",
+    title: "Goals past their target date",
+    bucket: "none",
+    groupLabel: "Owner",
+    metrics: [{ key: "goals", label: "Goals", kind: "int" }],
+  },
+  goals_running: {
+    name: "goals_running",
+    title: "Running goals",
+    bucket: "none",
+    groupLabel: "Running",
+    metrics: [{ key: "goals", label: "Goals", kind: "int" }, { key: "average_progress", label: "Average progress", kind: "decimal" }],
+  },
+  open_by_person: {
+    name: "open_by_person",
+    title: "Open tasks by person",
+    bucket: "none",
+    groupLabel: "Person",
+    metrics: [{ key: "tasks", label: "Tasks", kind: "int" }, { key: "size", label: "Size", kind: "int" }],
+    // Compiled from params:. The same descriptor shape a list page
+    // compiles from ui.filters, because it is the same filter bar.
+    params: [
+      {
+        field: "goal",
+        labelKey: "tasks.goal",
+        label: "Goal",
+        type: "select",
+        optionsTable: "goals",
+        optionsLabelKey: "title",
+      },
+      {
+        field: "priority",
+        labelKey: "tasks.priority",
+        label: "Priority",
+        type: "multiselect",
+        options: [{ value: "low", labelKey: "tasks.priority.low", label: "low" }, { value: "normal", labelKey: "tasks.priority.normal", label: "normal" }, { value: "high", labelKey: "tasks.priority.high", label: "high" }, { value: "urgent", labelKey: "tasks.priority.urgent", label: "urgent" }],
+      },
       {
         field: "due_date",
         labelKey: "tasks.due_date",
         label: "Due Date",
         type: "date_range",
       },
-      {
-        field: "pillar",
-        labelKey: "tasks.pillar",
-        label: "Pillar",
-        type: "select",
-        optionsTable: "pillars",
-        optionsLabelKey: "name",
-      },
     ],
-    type: "line",
-    series: ["planned", "completed"],
+    type: "bar",
+    series: ["tasks"],
   },
-  project_activity: {
-    name: "project_activity",
-    title: "Project activity",
+  open_by_priority: {
+    name: "open_by_priority",
+    title: "Open tasks by priority",
     bucket: "none",
-    groupLabel: "Project",
-    metrics: [{ key: "tasks_completed", label: "Tasks completed", kind: "int" }],
+    groupLabel: "Priority",
+    metrics: [{ key: "tasks", label: "Tasks", kind: "int" }],
+    type: "donut",
+    series: ["tasks"],
+  },
+  overdue_tasks: {
+    name: "overdue_tasks",
+    title: "Overdue tasks by person",
+    bucket: "none",
+    groupLabel: "Person",
+    metrics: [{ key: "tasks", label: "Tasks", kind: "int" }],
     // Compiled from params:. The same descriptor shape a list page
     // compiles from ui.filters, because it is the same filter bar.
     params: [
       {
-        field: "completed_on",
-        labelKey: "tasks.completed_on",
-        label: "Completed On",
-        type: "date_range",
-      },
-      {
-        field: "pillar",
-        labelKey: "tasks.pillar",
-        label: "Pillar",
+        field: "goal",
+        labelKey: "tasks.goal",
+        label: "Goal",
         type: "select",
-        optionsTable: "pillars",
-        optionsLabelKey: "name",
+        optionsTable: "goals",
+        optionsLabelKey: "title",
+      },
+      {
+        field: "priority",
+        labelKey: "tasks.priority",
+        label: "Priority",
+        type: "multiselect",
+        options: [{ value: "low", labelKey: "tasks.priority.low", label: "low" }, { value: "normal", labelKey: "tasks.priority.normal", label: "normal" }, { value: "high", labelKey: "tasks.priority.high", label: "high" }, { value: "urgent", labelKey: "tasks.priority.urgent", label: "urgent" }],
       },
     ],
     type: "bar",
-    series: ["tasks_completed"],
-  },
-  reviews_history: {
-    name: "reviews_history",
-    title: "Weekly reviews",
-    bucket: "day",
-    groupLabel: "Week of",
-    metrics: [{ key: "completion", label: "Completion %", kind: "decimal" }, { key: "targets", label: "Targets %", kind: "decimal" }, { key: "completed", label: "Completed", kind: "int" }],
-    type: "line",
-    series: ["completion", "targets"],
-  },
-  targets_by_pillar: {
-    name: "targets_by_pillar",
-    title: "Target achievement by pillar",
-    bucket: "none",
-    groupLabel: "Pillar",
-    metrics: [{ key: "weeks", label: "Weeks", kind: "int" }, { key: "target", label: "Target", kind: "int" }, { key: "achieved", label: "Achieved", kind: "int" }, { key: "hit_rate", label: "Hit rate %", kind: "decimal" }],
-    // Compiled from params:. The same descriptor shape a list page
-    // compiles from ui.filters, because it is the same filter bar.
-    params: [
-      {
-        field: "week_start",
-        labelKey: "target_weeks.week_start",
-        label: "Week Start",
-        type: "date_range",
-      },
-    ],
-    type: "bar",
-    series: ["hit_rate"],
-  },
-  targets_by_week: {
-    name: "targets_by_week",
-    title: "Weekly target achievement",
-    bucket: "day",
-    groupLabel: "Week of",
-    metrics: [{ key: "target", label: "Target", kind: "int" }, { key: "achieved", label: "Achieved", kind: "int" }, { key: "hit_rate", label: "Hit rate %", kind: "decimal" }],
-    // Compiled from params:. The same descriptor shape a list page
-    // compiles from ui.filters, because it is the same filter bar.
-    params: [
-      {
-        field: "week_start",
-        labelKey: "target_weeks.week_start",
-        label: "Week Start",
-        type: "date_range",
-      },
-      {
-        field: "pillar",
-        labelKey: "target_weeks.pillar",
-        label: "Pillar",
-        type: "select",
-        optionsTable: "pillars",
-        optionsLabelKey: "name",
-      },
-    ],
-    type: "line",
-    series: ["hit_rate"],
-  },
-  targets_this_week: {
-    name: "targets_this_week",
-    title: "Weekly targets this week",
-    bucket: "none",
-    groupLabel: "Pillar",
-    metrics: [{ key: "target", label: "Target", kind: "int" }, { key: "achieved", label: "Achieved", kind: "int" }, { key: "hit_rate", label: "Hit rate %", kind: "decimal" }],
-    type: "bar",
-    series: ["hit_rate"],
-  },
-  targets_week_total: {
-    name: "targets_week_total",
-    title: "This week's targets, together",
-    bucket: "none",
-    groupLabel: "Week",
-    metrics: [{ key: "target", label: "Target", kind: "int" }, { key: "achieved", label: "Achieved", kind: "int" }, { key: "hit_rate", label: "Hit rate %", kind: "decimal" }],
-  },
-  week_completion: {
-    name: "week_completion",
-    title: "This week's tasks",
-    bucket: "none",
-    groupLabel: "Week",
-    metrics: [{ key: "tasks", label: "Tasks", kind: "int" }, { key: "completed", label: "Completed", kind: "int" }, { key: "completion", label: "Completion %", kind: "decimal" }],
+    series: ["tasks"],
   },
 };
 
@@ -401,15 +403,11 @@ export default function ReportView() {
               <Table.Tbody>
                 {rows.map((row, i) => (
                   <Table.Tr key={i}>
-                    <Table.Td>
-                      {definition.enumKey && row.bucket != null
-                        ? t(`${definition.enumKey}.${row.bucket}`, String(row.bucket))
-                        : bucketLabel(row.bucket, definition.bucket)}
-                    </Table.Td>
+                    <Table.Td>{bucketLabel(row.bucket, definition.bucket)}</Table.Td>
                     {hasSplit && <Table.Td>{row.split}</Table.Td>}
                     {definition.metrics.map((m) => (
                       <Table.Td key={m.key} className="numeric-cell">
-                        {m.kind === 'int' ? formatInteger(row[m.key]) : isFigureKey(m.key) ? formatFigure(row[m.key]) : formatDecimal(row[m.key])}
+                        {m.kind === 'int' ? formatInteger(row[m.key]) : formatDecimal(row[m.key])}
                       </Table.Td>
                     ))}
                   </Table.Tr>
@@ -426,7 +424,7 @@ export default function ReportView() {
                           the first two get a footer figure. */}
                       {m.kind === 'int'
                         ? formatInteger(rows.reduce((n, r) => n + Number(r[m.key] ?? 0), 0))
-                        : (isFigureKey(m.key) ? formatFigure : formatDecimal)(rows.reduce((n, r) => n + Number(r[m.key] ?? 0), 0))}
+                        : formatDecimal(rows.reduce((n, r) => n + Number(r[m.key] ?? 0), 0))}
                     </Table.Th>
                   ))}
                 </Table.Tr>

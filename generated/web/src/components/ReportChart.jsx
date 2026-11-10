@@ -38,14 +38,13 @@ import {
   YAxis,
 } from 'recharts';
 import { apiGet } from '../api/client.js';
-import { formatDecimal, formatFigure, formatInteger, isFigureKey } from '../format.js';
+import { formatDecimal, formatInteger } from '../format.js';
 import { CHROME, bucketLabel, seriesColors } from '../charts.js';
 import { useT } from '../i18n.jsx';
 
-function formatMetric(value, kind, key) {
+function formatMetric(value, kind) {
   if (value === null || value === undefined) return '—';
-  if (kind === 'int') return formatInteger(value);
-  return isFigureKey(key) ? formatFigure(value) : formatDecimal(value);
+  return kind === 'int' ? formatInteger(value) : formatDecimal(value);
 }
 
 export default function ReportChart({ report, height = 260, compact = false }) {
@@ -53,8 +52,7 @@ export default function ReportChart({ report, height = 260, compact = false }) {
   const scheme = useComputedColorScheme('light');
   const theme = useMantineTheme();
   const chrome = CHROME[scheme];
-  // chart.show: a report can open on its table instead of its chart.
-  const [view, setView] = useState(report.show === 'table' ? 'table' : 'chart');
+  const [view, setView] = useState('chart');
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['reports', report.name],
@@ -82,11 +80,7 @@ export default function ReportChart({ report, height = 260, compact = false }) {
   const brand = theme.colors.brand?.[scheme === 'dark' ? 5 : 6];
   const colors = seriesColors(plotted.length, scheme, brand);
 
-  // A report grouped by an enum shows each value's translation.
-  const labelled = rows.map((row) => ({
-    ...row,
-    _label: report.enumKey && row.bucket != null ? t(`${report.enumKey}.${row.bucket}`, String(row.bucket)) : bucketLabel(row.bucket, data?.bucket),
-  }));
+  const labelled = rows.map((row) => ({ ...row, _label: bucketLabel(row.bucket, data?.bucket) }));
 
   // A two-axis report arrives long - one row per (bucket, split) pair -
   // and a chart needs it wide: one row per bucket, one key per split
@@ -191,7 +185,7 @@ function MetricTable({ rows, metrics, groupLabel, split }) {
               {split && <Table.Td>{row.split ?? '-'}</Table.Td>}
               {metrics.map((m) => (
                 <Table.Td key={m.key} className="numeric-cell">
-                  {formatMetric(row[m.key], m.kind, m.key)}
+                  {formatMetric(row[m.key], m.kind)}
                 </Table.Td>
               ))}
             </Table.Tr>

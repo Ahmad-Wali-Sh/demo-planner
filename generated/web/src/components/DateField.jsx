@@ -7,12 +7,10 @@
 //
 // Whichever calendar is showing, the value crossing this boundary is an
 // ISO Gregorian string. That is the whole contract.
-import { useMediaQuery } from '@mantine/hooks';
-import DateSheet from './DateSheet.jsx';
 import { DateInput } from '@mantine/dates';
 import { parseStored, toISODate } from '../format.js';
 
-function DesktopDateField({ value, onChange, ...props }) {
+export default function DateField({ value, onChange, ...props }) {
   return (
     <DateInput
       {...props}
@@ -26,10 +24,4 @@ function DesktopDateField({ value, onChange, ...props }) {
       onChange={(d) => onChange(d ? toISODate(d) : null)}
     />
   );
-}
-
-// A phone gets the sheet (DateSheet.jsx): a tap, no keyboard.
-export default function DateField(props) {
-  const phone = useMediaQuery('(max-width: 48em)');
-  return phone ? <DateSheet {...props} /> : <DesktopDateField {...props} />;
 }

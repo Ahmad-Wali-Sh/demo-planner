@@ -48,30 +48,25 @@ const MONTH_LIMIT = 500;
 // The list's own ui.filters, less the date the grid pages through: a
 // month of one person's work is the list's filter, on the calendar.
 const FILTERS = [
-  { field: "status", labelKey: "tasks.status", label: "Status", type: "multiselect", options: [{ value: "todo", labelKey: "tasks.status.todo", label: "todo" }, { value: "in_progress", labelKey: "tasks.status.in_progress", label: "in_progress" }, { value: "completed", labelKey: "tasks.status.completed", label: "completed" }, { value: "cancelled", labelKey: "tasks.status.cancelled", label: "cancelled" }] },
-  { field: "priority", labelKey: "tasks.priority", label: "Priority", type: "multiselect", options: [{ value: "low", labelKey: "tasks.priority.low", label: "low" }, { value: "medium", labelKey: "tasks.priority.medium", label: "medium" }, { value: "high", labelKey: "tasks.priority.high", label: "high" }, { value: "urgent", labelKey: "tasks.priority.urgent", label: "urgent" }] },
-  { field: "pillar", labelKey: "tasks.pillar", label: "Pillar", type: "select", optionsTable: "pillars", optionsLabelKey: "name" },
-  { field: "project", labelKey: "tasks.project", label: "Project", type: "select", optionsTable: "projects", optionsLabelKey: "name" },
-  { field: "area", labelKey: "tasks.area", label: "Area", type: "select", optionsTable: "areas", optionsLabelKey: "title" },
-  { field: "target", labelKey: "tasks.target", label: "Target", type: "select", optionsTable: "targets", optionsLabelKey: "name" },
-  { field: "completed_on", labelKey: "tasks.completed_on", label: "Completed On", type: "date_range" },
+  { field: "status", labelKey: "tasks.status", label: "Status", type: "multiselect", options: [{ value: "todo", labelKey: "tasks.status.todo", label: "todo" }, { value: "doing", labelKey: "tasks.status.doing", label: "doing" }, { value: "done", labelKey: "tasks.status.done", label: "done" }, { value: "cancelled", labelKey: "tasks.status.cancelled", label: "cancelled" }] },
+  { field: "goal", labelKey: "tasks.goal", label: "Goal", type: "select", optionsTable: "goals", optionsLabelKey: "title" },
+  { field: "assignee", labelKey: "tasks.assignee", label: "Assignee", type: "select", optionsTable: "users", optionsLabelKey: "id", me: true },
+  { field: "priority", labelKey: "tasks.priority", label: "Priority", type: "select", options: [{ value: "low", labelKey: "tasks.priority.low", label: "low" }, { value: "normal", labelKey: "tasks.priority.normal", label: "normal" }, { value: "high", labelKey: "tasks.priority.high", label: "high" }, { value: "urgent", labelKey: "tasks.priority.urgent", label: "urgent" }] },
   { field: "today", labelKey: "tasks.today", label: "Today", type: "boolean" },
-  { field: "upcoming", labelKey: "tasks.upcoming", label: "Upcoming", type: "boolean" },
-  { field: "this_week", labelKey: "tasks.this_week", label: "This Week", type: "boolean" },
   { field: "overdue", labelKey: "tasks.overdue", label: "Overdue", type: "boolean" },
-  { field: "no_date", labelKey: "tasks.no_date", label: "No Date", type: "boolean" },
+  { field: "upcoming", labelKey: "tasks.upcoming", label: "Upcoming", type: "boolean" },
   { field: "is_open", labelKey: "tasks.is_open", label: "Is Open", type: "boolean" },
+  { field: "current", labelKey: "tasks.current", label: "Current", type: "boolean" },
 ];
 
 // ui.views: the same tabs the list has, each the filter state it writes.
 const VIEWS = [
-  { key: 'v0', labelKey: "view.tasks.Today", label: "Today", state: { "today": "true" } },
-  { key: 'v1', labelKey: "view.tasks.Upcoming", label: "Upcoming", state: { "upcoming": "true" } },
-  { key: 'v2', labelKey: "view.tasks.This week", label: "This week", state: { "this_week": "true" } },
-  { key: 'v3', labelKey: "view.tasks.Overdue", label: "Overdue", state: { "overdue": "true" } },
-  { key: 'v4', labelKey: "view.tasks.No date", label: "No date", state: { "no_date": "true" } },
-  { key: 'v5', labelKey: "view.tasks.Open", label: "Open", state: { "is_open": "true" } },
-  { key: 'v6', labelKey: "view.tasks.Completed", label: "Completed", state: { "status": { in: "completed" } } },
+  { key: 'v0', labelKey: "view.tasks.My day", label: "My day", state: { "assignee": "me", "today": "true" } },
+  { key: 'v1', labelKey: "view.tasks.Team today", label: "Team today", state: { "today": "true" } },
+  { key: 'v2', labelKey: "view.tasks.Overdue", label: "Overdue", state: { "overdue": "true" } },
+  { key: 'v3', labelKey: "view.tasks.Next 7 days", label: "Next 7 days", state: { "upcoming": "true" } },
+  { key: 'v4', labelKey: "view.tasks.My open tasks", label: "My open tasks", state: { "assignee": "me", "is_open": "true" } },
+  { key: 'v5', labelKey: "view.tasks.Open or just finished", label: "Open or just finished", state: { "current": "true" } },
 ];
 
 // Which tab the filters currently are, if any.
@@ -87,7 +82,7 @@ function activeView(state) {
 // Chip colors are positional, not semantic - the schema says what the
 // values are, never what they mean.
 const CHIP_COLORS = ['blue', 'teal', 'orange', 'grape', 'cyan', 'pink', 'lime', 'indigo'];
-const COLOR_VALUES = ["low", "medium", "high", "urgent"];
+const COLOR_VALUES = ["todo", "doing", "done", "cancelled"];
 
 function chipColor(value) {
   const i = COLOR_VALUES.indexOf(String(value));
@@ -249,7 +244,7 @@ export default function TasksCalendar() {
         />
       </ScrollArea>
 
-      <FilterBar filters={FILTERS} opened={filtersOpen} onClose={() => setFiltersOpen(false)} state={filterState} onChange={setFilters} onClear={() => setFilters({})} />
+      <FilterBar filters={FILTERS} opened={filtersOpen} state={filterState} onChange={setFilters} onClear={() => setFilters({})} />
 
       <Box style={accentVars("teal", 'chip')}>
         <Box
@@ -292,8 +287,8 @@ export default function TasksCalendar() {
                       key={row.id}
                       className="calendar-chip"
                       style={{
-                        '--chip-accent-light': `var(--mantine-color-${chipColor(row.priority)}-light)`,
-                        '--chip-accent-light-color': `var(--mantine-color-${chipColor(row.priority)}-light-color)`,
+                        '--chip-accent-light': `var(--mantine-color-${chipColor(row.status)}-light)`,
+                        '--chip-accent-light-color': `var(--mantine-color-${chipColor(row.status)}-light-color)`,
                       }}
                       onClick={() => navigate(`/tasks/${row.id}`)}
                       title={String(row.title ?? `#${row.id}`)}

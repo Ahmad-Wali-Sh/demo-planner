@@ -1,26 +1,24 @@
 #!/usr/bin/env python3
-"""Six weeks of two people's planners, made through the API by each of them.
+"""Six weeks of a small team's goals and tasks, made through the API by the team.
 
 Run by /opt/ops/bin/app-deploy after a fresh database and before the
 snapshot the hourly reset restores:
 
     python3 demo/activity.py http://127.0.0.1:<port>
 
-Karim Rahimi (admin) is a software developer who also teaches and builds
-his own products - the busy planner: areas under each pillar, projects in
-every state, five weekly targets with six weeks of history, tasks due and
-completed across those weeks (some late, some linked to targets), recurring
-tasks, notes and five written weekly reviews. This week's review is left
-for the visitor to write.
+The schema seeds only the categories and the logins. Here the team ("Noor
+Digital": Ahmad the owner, Laila the manager, Sara and Omid) sets its goals
+and breaks each into sized tasks. Tasks whose day has passed are finished by
+whoever they belong to, a few are left late, today's are partly done, and
+the rest wait - so My day, the board, the calendar, every goal's progress
+and every report have something true to show.
 
-Sara Ahmadi (sara) is a designer with a small planner of her own - there to
-show that each person sees only their own: sign in as either and the other
-is not there.
+Every write goes through the API as the right person. A task finished in
+the past is moved to Done (which stamps today) and then given the day it
+was really finished, the way somebody catching up on Friday would.
 
-Everything goes through the API as its owner. A task completed in the past
-is moved to completed (which stamps now) and then given the day it was
-really completed. Dates are relative to today; weeks start on Saturday.
-Deterministic: a fixed seed.
+Dates are relative to today, and the hourly reset shifts them forward, so
+"today" stays today. Deterministic: a fixed seed.
 """
 import datetime as dt
 import json
@@ -34,7 +32,7 @@ import yaml
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:4104").rstrip("/") + "/api"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-rng = random.Random(20261110)
+rng = random.Random(20261010)
 today = dt.date.today()
 
 sessions = {}
@@ -52,7 +50,7 @@ def as_(who):
 
 def call(method, path, body=None):
     data = json.dumps(body).encode() if body is not None else None
-    headers = {"Content-Type": "application/json", "X-Requested-With": "fetch"}
+    headers = {"Content-Type": "application/json"}
     session = sessions.setdefault(current["who"], {})
     if session:
         headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in session.items())
@@ -76,289 +74,289 @@ def create(path, body):
     return call("POST", path, body)
 
 
-def put(path, rid, body):
-    return call("PUT", f"{path}/{rid}", body)
+def move(path, rid, to):
+    return call("POST", f"{path}/{rid}/transition", {"to": to})
 
 
-def iso(d):
-    return d.isoformat()
+def amend(path, rid, **values):
+    """Change a few fields of a saved record, the way its form does."""
+    record = call("GET", f"{path}/{rid}")
+    return call("PUT", f"{path}/{rid}", {**record, **values})
 
 
-def saturday(d):
-    return d - dt.timedelta(days=(d - dt.date(2000, 1, 1)).days % 7)
+def day(offset):
+    """Today plus `offset` days (negative = in the past)."""
+    return (today + dt.timedelta(days=offset)).isoformat()
 
 
-THIS_WEEK = saturday(today)
-
-
-def complete(task_id, on):
-    """Completed on a past day: completed now, then dated as it really was."""
-    put("/tasks", task_id, {"status": "completed"})
-    if on != today:
-        at = f"{iso(on)} {rng.randint(8, 21):02d}:{rng.choice([5, 12, 20, 34, 41, 55]):02d}:00"
-        put("/tasks", task_id, {"completed_on": iso(on), "completed_at": at})
-
-
-# ============================================================== Karim
+# ---- who is who ---------------------------------------------------------------------
 as_("admin")
-pillars = {p["name"]: p["id"] for p in rows("/pillars")}
+users = {u["username"]: u["id"] for u in rows("/users")}
+cats = {c["name"]: c["id"] for c in rows("/categories")}
+A, L, S, O = "admin", "manager", "sara", "omid"   # Ahmad, Laila, Sara, Omid
 
-AREAS = {
-    "Health": ["Sleep", "Exercise and MMA", "Nutrition", "Well-being", "Family time"],
-    "Career": ["LinkedIn", "GitHub", "CV and portfolio", "Remote job applications", "Networking", "Freelance"],
-    "Reputation": ["Studio", "Teaching content", "Video production", "Personal brand", "Publishing"],
-    "Knowledge": ["AI engineering", "LLMs and RAG", "Automation", "Software architecture", "Books and courses"],
-    "Production": ["Pharmacy system", "Accounting project", "Invoice app", "Code generator", "Property app", "Client work"],
+# A task: (title, size, who, due, state)
+#   due    days from today
+#   state  ""        by its date: finished if the day has passed, waiting if not
+#          "late"    its day has passed and it is still open
+#          "doing"   in progress
+#          "done"    finished today (or on its day, if that has passed)
+#          "cancel"  will not be done
+#
+# A goal: (title, category, owner, priority, started, target, end, why, tasks)
+#   end    "" running | "planned" | "achieved:<days>" | "dropped"
+GOALS = [
+    ("Launch the new company website", "Product", L, "high", -40, 12, "",
+     "The old site does not say what we do. The new one has to bring enquiries, in two languages, and load fast on a phone.", [
+        ("Write the brief and agree the pages", 2, L, -38, ""),
+        ("Collect texts from every department", 2, S, -33, ""),
+        ("Design the home page", 3, S, -27, ""),
+        ("Design the product and contact pages", 3, S, -21, ""),
+        ("Build the page templates", 5, O, -14, ""),
+        ("Set up hosting and the domain", 1, O, -12, ""),
+        ("Translate the texts to Dari", 3, S, -6, ""),
+        ("Connect the contact form to the mailbox", 2, O, -3, ""),
+        ("Take new photos of the team", 2, S, -2, "late"),
+        ("Fix the menu on small phones", 2, O, 0, "doing"),
+        ("Write the About us page", 2, S, 0, ""),
+        ("Check every page for spelling", 1, L, 0, ""),
+        ("Speed test and image compression", 2, O, 2, ""),
+        ("Set up visitor statistics", 1, O, 4, ""),
+        ("Show the site to three customers", 2, L, 6, ""),
+        ("Redirect the old addresses", 1, O, 9, ""),
+        ("Go live and announce", 2, L, 12, ""),
+     ]),
+    ("Release the mobile app 2.0", "Product", O, "high", -30, 35, "",
+     "Customers ask for the app to work without internet and to send reminders. Version 2.0 is those two things, done well.", [
+        ("List what 2.0 must and must not do", 2, O, -28, ""),
+        ("Design the new home screen", 3, S, -22, ""),
+        ("Offline storage for orders", 5, O, -12, ""),
+        ("Sync when the connection comes back", 5, O, -1, "late"),
+        ("Reminder notifications", 3, O, 0, "doing"),
+        ("Review the offline screens with Laila", 1, O, 0, ""),
+        ("Dark mode", 2, O, 5, ""),
+        ("Test on five old phones", 3, S, 9, ""),
+        ("Fix what the testers find", 3, O, 16, ""),
+        ("Write the release notes", 1, S, 22, ""),
+        ("Screenshots for the app stores", 2, S, 24, ""),
+        ("Publish to the stores", 2, O, 33, ""),
+        ("Fingerprint sign-in", 3, O, 20, "cancel"),
+     ]),
+    ("Reach 500 paying customers", "Customers", A, "high", -45, 60, "",
+     "We are at 380. Five hundred pays for the two new developers and the Mazar office.", [
+        ("Count where today's customers came from", 2, L, -42, ""),
+        ("Call 40 customers who stopped paying", 3, S, -30, ""),
+        ("Offer a yearly plan with two months free", 2, A, -24, ""),
+        ("Visit ten pharmacies in Herat", 3, L, -15, ""),
+        ("Write the referral offer", 1, S, -9, ""),
+        ("Train two resellers in Kabul", 3, L, -4, ""),
+        ("Follow up the Kabul pharmacy leads", 2, L, 0, ""),
+        ("Send the yearly-plan offer to the trial users", 1, S, 0, "done"),
+        ("Agree prices with the Kandahar reseller", 2, A, 1, ""),
+        ("Stand at the Herat trade fair", 3, L, 14, ""),
+        ("Review the numbers at 450", 1, A, 30, ""),
+        ("Ask the 20 happiest customers for a referral", 2, S, 7, ""),
+     ]),
+    ("Answer every support request within 4 hours", "Customers", S, "normal", -25, 20, "",
+     "Slow answers are the first reason customers give for leaving. Four working hours, measured every week.", [
+        ("Measure today's reply time", 1, S, -23, ""),
+        ("Write answers to the 20 commonest questions", 3, S, -16, ""),
+        ("Put the answers in the app's help page", 2, O, -10, ""),
+        ("Agree who answers on which day", 1, L, -8, ""),
+        ("Set up one shared support inbox", 2, O, -5, ""),
+        ("Answer yesterday's open requests", 1, S, 0, "done"),
+        ("Report last week's reply times", 1, S, 0, ""),
+        ("Record three short how-to videos", 3, S, 6, ""),
+        ("Add a 'was this useful' button", 2, O, 11, ""),
+        ("Review after one month", 1, L, 19, ""),
+     ]),
+    ("Publish 12 customer stories", "Marketing", S, "normal", -35, -3, "",
+     "A pharmacy owner believes another pharmacy owner. Twelve short stories, one a week.", [
+        ("Pick twelve customers and ask them", 2, S, -33, ""),
+        ("Write the interview questions", 1, S, -31, ""),
+        ("Stories 1 to 3", 3, S, -24, ""),
+        ("Stories 4 to 6", 3, S, -17, ""),
+        ("Stories 7 to 9", 3, S, -10, ""),
+        ("Stories 10 to 12", 3, S, -4, "late"),
+        ("Photos for the last three stories", 1, S, -3, "late"),
+        ("Put the stories on the new website", 2, O, 3, ""),
+     ]),
+    ("Grow the newsletter to 5,000 readers", "Marketing", S, "low", -20, 45, "",
+     "The newsletter is the one channel we own. 2,100 readers today.", [
+        ("Clean the list of dead addresses", 1, S, -18, ""),
+        ("Add a sign-up box to the website", 1, O, -8, ""),
+        ("Plan eight issues", 2, S, -5, ""),
+        ("Write this month's issue", 2, S, 1, ""),
+        ("Offer the price guide for signing up", 2, S, 8, ""),
+        ("Ask resellers to forward it", 1, L, 15, ""),
+        ("Try one paid promotion", 2, S, 25, ""),
+        ("Count readers and decide what to keep", 1, S, 44, ""),
+     ]),
+    ("Hire two developers", "Team", L, "high", -42, 10, "",
+     "Omid cannot build the app and keep the servers running. Two developers before the end of the quarter.", [
+        ("Write the job description", 1, L, -40, ""),
+        ("Post the job in three places", 1, L, -37, ""),
+        ("Read the applications", 2, L, -27, ""),
+        ("Prepare the practical test", 2, O, -25, ""),
+        ("First interviews", 3, L, -18, ""),
+        ("Mark the practical tests", 3, O, -11, ""),
+        ("Second interviews", 3, A, -5, ""),
+        ("Check references", 1, L, -1, "late"),
+        ("Make the two offers", 2, A, 0, ""),
+        ("Prepare desks, laptops and accounts", 2, O, 5, ""),
+        ("Plan their first two weeks", 2, O, 8, ""),
+     ]),
+    ("Finish the team's English course", "Team", L, "normal", -44, -10, "achieved:-9",
+     "Half our customers' paperwork is in English. Everybody passes level B1.", [
+        ("Choose the course and the teacher", 1, L, -43, ""),
+        ("Agree the class times", 1, L, -41, ""),
+        ("Weeks 1 and 2", 2, S, -30, ""),
+        ("Weeks 3 and 4", 2, O, -16, ""),
+        ("Final test", 2, L, -11, ""),
+        ("Extra speaking class", 1, S, -14, "cancel"),
+     ]),
+    ("Close the yearly accounts", "Finance", A, "high", -38, -6, "achieved:-7",
+     "Closed and filed before the deadline, without the last-week rush of last year.", [
+        ("Collect every missing receipt", 2, L, -34, ""),
+        ("Reconcile the bank accounts", 3, A, -27, ""),
+        ("Count the equipment", 1, O, -22, ""),
+        ("Review with the accountant", 2, A, -14, ""),
+        ("File the tax return", 2, A, -8, ""),
+     ]),
+    ("Move invoicing to the new system", "Finance", A, "normal", -15, 30, "",
+     "Invoices are typed by hand in a spreadsheet. The new system numbers them, prints them and shows who has not paid.", [
+        ("List what an invoice must show", 1, A, -13, ""),
+        ("Bring the customer list across", 2, O, -7, ""),
+        ("Design the printed invoice", 2, S, -2, ""),
+        ("Enter the unpaid invoices", 2, L, 0, "doing"),
+        ("Check ten invoices against the spreadsheet", 1, A, 0, ""),
+        ("Train Laila and Sara", 1, A, 6, ""),
+        ("Run both systems side by side for two weeks", 3, L, 18, ""),
+        ("Switch off the spreadsheet", 1, A, 29, ""),
+     ]),
+    ("Open the Mazar-i-Sharif office", "Team", A, "normal", 0, 90, "planned",
+     "A third of new customers are in the north. One room, two people, by the spring.", [
+        ("Decide the budget", 2, A, 10, ""),
+        ("Find three possible rooms", 2, L, 20, ""),
+        ("Register the branch", 3, A, 35, ""),
+        ("Hire the office lead", 3, L, 50, ""),
+        ("Internet, desks and a signboard", 2, O, 70, ""),
+     ]),
+    ("Run a 10 km race", "Personal", O, "low", -30, 25, "",
+     "From the desk to ten kilometres without stopping.", [
+        ("Buy running shoes", 1, O, -29, ""),
+        ("Run 3 km three times a week", 2, O, -18, ""),
+        ("Run 5 km without stopping", 3, O, -6, ""),
+        ("Today's 6 km run", 1, O, 0, ""),
+        ("Run 8 km", 3, O, 10, ""),
+        ("Sign up for the race", 1, O, 3, ""),
+        ("Race day", 3, O, 25, ""),
+     ]),
+    ("Read 12 books this year", "Personal", S, "low", -45, 80, "",
+     "One a month. Seven done.", [
+        ("Books 1 to 3", 3, S, -40, ""),
+        ("Books 4 to 6", 3, S, -25, ""),
+        ("Book 7: Atomic Habits", 1, S, -8, ""),
+        ("Book 8: The Checklist Manifesto", 1, S, 4, "doing"),
+        ("Books 9 and 10", 2, S, 40, ""),
+        ("Books 11 and 12", 2, S, 78, ""),
+     ]),
+    ("Sponsor the Herat tech meetup", "Marketing", L, "low", -28, 15, "dropped",
+     "Dropped: the organisers moved it to next year.", [
+        ("Ask the organisers what a sponsor gets", 1, L, -26, ""),
+        ("Design a banner", 2, S, -12, "cancel"),
+        ("Prepare a ten-minute talk", 2, O, 5, "cancel"),
+     ]),
+]
+
+NOTES = {
+    "Fix the menu on small phones": "The menu covers the logo below 360 px. Test on the old Samsung in the drawer.",
+    "Follow up the Kabul pharmacy leads": "Eleven names in the sheet Laila shared. Call before noon - they are busy after.",
+    "Make the two offers": "Salaries agreed with Ahmad on Tuesday. Offers go out by email, then a call.",
+    "Sync when the connection comes back": "Two orders edited on two phones while offline: the later one must not silently win.",
+    "Stories 10 to 12": "Waiting for two customers to send their photos.",
+    "Check references": "One referee is travelling until the weekend.",
+    "Enter the unpaid invoices": "38 invoices, oldest first.",
 }
-areas = {}
-for pillar, names in AREAS.items():
-    for name in names:
-        areas[name] = create("/areas", {"pillar_id": pillars[pillar], "name": name})["id"]
 
-# --- projects ------------------------------------------------------------
-PROJECTS = [
-    # name, pillar, area, status, priority, start (days ago), deadline (days ahead), next action, description
-    ("Pharmacy system 2.0", "Production", "Pharmacy system", "in_progress", "high", 40, 24,
-     "Finish the stock-transfer screen", "Multi-branch stock, new reports and a faster till."),
-    ("Invoice app - first paying client", "Production", "Invoice app", "in_progress", "urgent", 21, 9,
-     "Send the client the demo link", "Set up, import their customers, train two people."),
-    ("Code generator docs site", "Production", "Code generator", "planned", "medium", None, 45,
-     "Outline the first five pages", "A public site with the reference and three tutorials."),
-    ("AI agents course (8 lessons)", "Reputation", "Teaching content", "in_progress", "high", 30, 30,
-     "Record lesson 4: tools", "Eight short lessons with code, published weekly."),
-    ("Studio channel relaunch", "Reputation", "Studio", "on_hold", "medium", 50, None,
-     "Wait for the new microphone", "New intro, thumbnails and a steady upload day."),
-    ("Remote job search Q4", "Career", "Remote job applications", "in_progress", "high", 35, 50,
-     "Apply to the two saved roles", "Ten good applications a month, each with a tailored CV."),
-    ("Portfolio website", "Career", "CV and portfolio", "completed", "medium", 60, -20,
-     None, "Case studies of three products, contact form."),
-    ("RAG over the clinic documents", "Knowledge", "LLMs and RAG", "backlog", "low", None, None,
-     None, "A weekend experiment: question answering over PDFs."),
-]
-projects = {}
-for name, pillar, area, status, prio, start, deadline, nxt, desc in PROJECTS:
-    body = {"name": name, "pillar_id": pillars[pillar], "area_id": areas[area], "status": "planned",
-            "priority": prio, "description": desc}
-    if start is not None:
-        body["start_date"] = iso(today - dt.timedelta(days=start))
-    if deadline is not None:
-        body["deadline"] = iso(today + dt.timedelta(days=deadline))
-    if nxt:
-        body["next_action"] = nxt
-    p = create("/projects", body)
-    projects[name] = p["id"]
-    if status != "planned":
-        put("/projects", p["id"], {"status": status})
-    if status == "completed":
-        put("/projects", p["id"], {"completed_on": iso(today - dt.timedelta(days=20))})
+PRIORITY_BY_SIZE = {1: "normal", 2: "normal", 3: "normal", 4: "high", 5: "high"}
 
-# --- weekly targets, with six weeks behind them ---------------------------
-TARGETS = [
-    # name, pillar, per week, unit, how well it went: share done in past weeks
-    ("Workouts", "Health", 3, "workouts", [3, 2, 3, 3, 1, 2]),
-    ("Job applications", "Career", 3, "applications", [2, 3, 1, 3, 2, 3]),
-    ("Publications", "Reputation", 2, "publications", [1, 2, 2, 0, 1, 2]),
-    ("Study sessions", "Knowledge", 3, "sessions", [3, 3, 2, 3, 3, 1]),
-    ("Focused dev sessions", "Production", 4, "sessions", [4, 3, 5, 4, 2, 4]),
-]
-targets = {}
-for name, pillar, qty, unit, history in TARGETS:
-    t = create("/targets", {"name": name, "pillar_id": pillars[pillar], "quantity": qty, "unit": unit})
-    targets[name] = t["id"]
-    for k, done in enumerate(history, start=1):
-        create("/target_weeks", {"target_id": t["id"], "pillar_id": pillars[pillar], "name": name, "unit": unit,
-                                 "quantity": qty, "week_start": iso(THIS_WEEK - dt.timedelta(days=7 * k)), "done": done})
+made_goals = 0
+made_tasks = 0
+finish = []      # (task id, who, day it was finished)
+start = []       # (task id, who)
+cancel = []      # (task id, who)
+closing = []     # (goal id, owner, end)
 
-# --- tasks across the six weeks behind and this week -----------------------
-TASK_POOL = [
-    # title, area, project, target
-    ("Gym: strength session", "Exercise and MMA", None, "Workouts"),
-    ("MMA class", "Exercise and MMA", None, "Workouts"),
-    ("In bed by 23:00 all week", "Sleep", None, None),
-    ("Cook for the week", "Nutrition", None, None),
-    ("Call parents", "Family time", None, None),
-    ("Apply: backend engineer (remote)", "Remote job applications", "Remote job search Q4", "Job applications"),
-    ("Apply: full-stack role in Berlin (remote)", "Remote job applications", "Remote job search Q4", "Job applications"),
-    ("Tailor CV for product roles", "CV and portfolio", "Remote job search Q4", None),
-    ("Post on LinkedIn about the code generator", "LinkedIn", None, "Publications"),
-    ("Write 3 helpful GitHub issues/PRs", "GitHub", None, None),
-    ("Coffee chat with a former colleague", "Networking", None, None),
-    ("Record lesson: prompts and tools", "Teaching content", "AI agents course (8 lessons)", "Publications"),
-    ("Edit and publish lesson video", "Video production", "AI agents course (8 lessons)", "Publications"),
-    ("Read 2 chapters: Designing Data-Intensive Applications", "Books and courses", None, "Study sessions"),
-    ("Course: evaluation of LLM apps", "AI engineering", None, "Study sessions"),
-    ("Build a small RAG demo", "LLMs and RAG", None, "Study sessions"),
-    ("n8n: automate the weekly report", "Automation", None, None),
-    ("Pharmacy: stock transfer API", "Pharmacy system", "Pharmacy system 2.0", "Focused dev sessions"),
-    ("Pharmacy: branch report", "Pharmacy system", "Pharmacy system 2.0", "Focused dev sessions"),
-    ("Pharmacy: fix rounding on returns", "Pharmacy system", "Pharmacy system 2.0", None),
-    ("Invoice app: import client's customers", "Invoice app", "Invoice app - first paying client", "Focused dev sessions"),
-    ("Invoice app: PDF layout for the client", "Invoice app", "Invoice app - first paying client", "Focused dev sessions"),
-    ("Accounting project: year-end report", "Accounting project", None, "Focused dev sessions"),
-    ("Code generator: release notes", "Code generator", None, None),
-    ("Client call: property app changes", "Client work", None, None),
-]
-PRIORITIES = ["low", "medium", "medium", "medium", "high", "high", "urgent"]
-ESTIMATES = ["m30", "h1", "h1", "h2", "h2", "h4", None]
+for title, category, owner, priority, started, target, end, why, tasks in GOALS:
+    as_(owner)
+    g = create("/goals", {
+        "title": title, "description": why, "category_id": cats[category], "owner_id": users[owner],
+        "priority": priority, "start_date": day(started), "target_date": day(target),
+    })
+    made_goals += 1
+    if end:
+        closing.append((g["id"], owner, end))
+    for t_title, size, who, due, state in tasks:
+        # The owner hands out the work; people also write down their own.
+        as_(who if rng.random() < 0.45 else owner)
+        prio = PRIORITY_BY_SIZE[size]
+        if state == "late" or (priority == "high" and -1 <= due <= 1):
+            prio = "urgent" if state == "late" and size >= 3 else "high"
+        elif priority == "low":
+            prio = "low"
+        t = create("/tasks", {
+            "title": t_title, "goal_id": g["id"], "assignee_id": users[who], "due_date": day(due),
+            "priority": prio, "weight": size, "notes": NOTES.get(t_title),
+        })
+        made_tasks += 1
+        if state == "cancel":
+            cancel.append((t["id"], who))
+        elif state == "doing":
+            start.append((t["id"], who))
+        elif state == "done":
+            finish.append((t["id"], who, min(due, 0)))
+        elif state == "" and due < 0:
+            # Finished around its day: usually on time, sometimes a day or two either side.
+            done_day = min(-1, due + rng.choice([-2, -1, -1, 0, 0, 0, 0, 1, 2]))
+            finish.append((t["id"], who, done_day))
 
+for tid, who in start:
+    as_(who)
+    move("/tasks", tid, "doing")
 
-def new_task(title, area, project, target, due, priority=None, estimate="pick", notes=None):
-    body = {"title": title, "area_id": areas[area], "due_date": iso(due) if due else None,
-            "priority": priority or rng.choice(PRIORITIES)}
-    if project:
-        body["project_id"] = projects[project]
-    if target:
-        body["target_id"] = targets[target]
-    est = rng.choice(ESTIMATES) if estimate == "pick" else estimate
-    if est:
-        body["estimate"] = est
-    if notes:
-        body["notes"] = notes
-    return create("/tasks", body)
+for tid, who in cancel:
+    as_(who)
+    move("/tasks", tid, "cancelled")
 
+for tid, who, done_day in finish:
+    as_(who)
+    if rng.random() < 0.5:
+        move("/tasks", tid, "doing")
+    move("/tasks", tid, "done")
+    if done_day < 0:
+        amend("/tasks", tid, done_on=day(done_day))
 
-# Past weeks: 12-16 tasks each, most completed on or near their day,
-# a few cancelled, a few still open (overdue now).
-for k in range(6, 0, -1):
-    week = THIS_WEEK - dt.timedelta(days=7 * k)
-    picks = rng.sample(TASK_POOL, rng.randint(12, 16))
-    for title, area, project, target in picks:
-        due = week + dt.timedelta(days=rng.randint(0, 6))
-        t = new_task(title, area, project, target, due)
-        roll = rng.random()
-        if roll < 0.80:
-            on = min(due + dt.timedelta(days=rng.choice([0, 0, 0, 1, -1, 2])), today)
-            on = max(on, week)
-            complete(t["id"], on)
-        elif roll < 0.88:
-            put("/tasks", t["id"], {"status": "cancelled"})
-        elif k > 2:
-            # Old and unfinished: let it go.
-            put("/tasks", t["id"], {"status": "cancelled"})
-        # else: left open - overdue now
+for gid, owner, end in closing:
+    as_(owner)
+    if end == "planned":
+        move("/goals", gid, "planned")
+    elif end == "dropped":
+        move("/goals", gid, "dropped")
+    else:
+        move("/goals", gid, "achieved")
+        amend("/goals", gid, achieved_on=day(int(end.split(":")[1])))
 
-# This week: days gone by mostly done, today half done, the rest ahead.
-picks = rng.sample(TASK_POOL, 12)
-days_in = (today - THIS_WEEK).days
-for i, (title, area, project, target) in enumerate(picks):
-    due = THIS_WEEK + dt.timedelta(days=i % 7)
-    t = new_task(title, area, project, target, due)
-    if due < today and rng.random() < 0.8:
-        complete(t["id"], due)
-    elif due == today and i % 2 == 0:
-        complete(t["id"], today)
-
-# Today, for certain: something to tick on Home.
-for title, area, project, target, prio in [
-    ("Pharmacy: review the stock-transfer screen", "Pharmacy system", "Pharmacy system 2.0", "Focused dev sessions", "high"),
-    ("Send the invoice-app demo link to the client", "Invoice app", "Invoice app - first paying client", None, "urgent"),
-    ("Gym: conditioning", "Exercise and MMA", None, "Workouts", "medium"),
-    ("Reply to the recruiter", "Remote job applications", "Remote job search Q4", None, "high"),
-]:
-    new_task(title, area, project, target, today, priority=prio)
-done_today = new_task("Morning: plan the day (10 min)", "Well-being", None, None, today, priority="low", estimate="m15")
-complete(done_today["id"], today)
-
-# Coming up, and a few without a date.
-for d, title, area, project, target in [
-    (1, "Record lesson 4: tools", "Teaching content", "AI agents course (8 lessons)", "Publications"),
-    (2, "Apply: platform engineer (remote)", "Remote job applications", "Remote job search Q4", "Job applications"),
-    (3, "Invoice app: training session", "Invoice app", "Invoice app - first paying client", None),
-    (5, "Pharmacy: branch report", "Pharmacy system", "Pharmacy system 2.0", "Focused dev sessions"),
-    (6, "Long run + stretching", "Exercise and MMA", None, "Workouts"),
-    (9, "Code generator docs: outline", "Code generator", "Code generator docs site", None),
-]:
-    new_task(title, area, project, target, today + dt.timedelta(days=d))
-for title, area in [("Try a new thumbnail style", "Studio"), ("Read about agent evaluation", "AI engineering"),
-                    ("Clean up old GitHub repos", "GitHub")]:
-    new_task(title, area, None, None, None, priority="low", estimate=None)
-
-# --- recurring tasks -------------------------------------------------------
-create("/task_templates", {"title": "Plan tomorrow (10 min)", "every": "workdays", "pillar_id": pillars["Health"],
-                           "area_id": areas["Well-being"], "priority": "low", "estimate": "m15",
-                           "next_date": iso(today + dt.timedelta(days=1))})
-create("/task_templates", {"title": "Weekly review", "every": "weekly", "pillar_id": pillars["Knowledge"],
-                           "priority": "high", "estimate": "m30",
-                           "next_date": iso(THIS_WEEK + dt.timedelta(days=6))})
-create("/task_templates", {"title": "Newsletter to students", "every": "monthly", "pillar_id": pillars["Reputation"],
-                           "area_id": areas["Publishing"], "target_id": targets["Publications"], "priority": "medium",
-                           "estimate": "h2", "next_date": iso(today + dt.timedelta(days=12))})
-
-# --- this week's +1s (done without a task) --------------------------------
-for tw in rows("/target_weeks?f[is_current]=true"):
-    plus = {"Workouts": 1, "Study sessions": 1, "Focused dev sessions": 1}.get(tw["name"], 0)
-    if plus:
-        put("/target_weeks", tw["id"], {"done": plus})
-
-# --- notes ---------------------------------------------------------------
-for title, body, pillar, project, pinned in [
-    ("Weekly rules", "1. Plan tomorrow before closing the laptop.\n2. Deep work before messages.\n3. Three workouts are not negotiable.", None, None, True),
-    ("Course outline", "1 Prompts  2 Tools  3 Memory  4 RAG  5 Evaluation  6 Agents  7 Deploying  8 Costs", "Reputation", "AI agents course (8 lessons)", True),
-    ("Client: invoice app wishes", "Their own logo, two currencies, a monthly statement per customer.", "Production", "Invoice app - first paying client", False),
-    ("Interview questions to prepare", "System design: a URL shortener; a rate limiter. Behavioural: a project that failed.", "Career", "Remote job search Q4", False),
-    ("Book: Deep Work", "Schedule every minute; quit social media for 30 days; embrace boredom.", "Knowledge", None, False),
-    ("Ideas for videos", "Code generator in 10 minutes; my weekly review; a VPS for 5 dollars.", "Reputation", None, False),
-]:
-    body_ = {"title": title, "body": body, "pinned": pinned}
-    if pillar:
-        body_["pillar_id"] = pillars[pillar]
-    if project:
-        body_["project_id"] = projects[project]
-    create("/notes", body_)
-
-# --- five weekly reviews behind ---------------------------------------------
-REVIEWS = [
-    ("Shipped the pharmacy branch screen and two lessons.", "Only one publication; the video edit took two evenings.",
-     "Client messages in the middle of deep work.", "Batch the edits: record two lessons in one sitting.",
-     "Messages only at 12:00 and 17:00.", "1. Invoice app import\n2. Lesson 3\n3. Three workouts"),
-    ("All four dev sessions, three study sessions.", "Two job applications instead of three.",
-     "A long debugging session on rounding.", "Write the failing test first - it found the bug in ten minutes.",
-     "Apply on Saturday morning, before anything else.", "1. Applications\n2. Pharmacy reports\n3. Sleep before 23:00"),
-    ("Portfolio cleaned up, three applications sent.", "No publications this week.",
-     "A family event took the weekend - and that was right.", "Plan publications for weekdays, not weekends.",
-     "Schedule the post on Wednesday.", "1. One LinkedIn post\n2. Course lesson 2\n3. Invoice app demo"),
-    ("Good training week, the course outline is done.", "Pharmacy work slipped to next week.",
-     "Too many small client requests.", "Small requests need a fixed slot.",
-     "Client work Tuesday and Thursday afternoons only.", "1. Pharmacy transfer API\n2. Two applications\n3. Study RAG"),
-    ("Invoice app contract signed.", "Only one workout - knee pain.",
-     "Worry about the knee.", "Rest is part of training.",
-     "See a physio; swap MMA for swimming this week.", "1. Physio\n2. Contract kick-off\n3. Lesson 1"),
-]
-for k, (acc, missed, dis, learned, improve, prio) in enumerate(REVIEWS, start=1):
-    create("/weekly_reviews", {"week_start": iso(THIS_WEEK - dt.timedelta(days=7 * k) + dt.timedelta(days=6)),
-                               "accomplished": acc, "missed": missed, "distraction": dis, "learned": learned,
-                               "improve": improve, "priorities": prio})
-
-# ============================================================== Sara
-as_("sara")
-sp = {p["name"]: p["id"] for p in rows("/pillars")}
-put("/pillars", sp["Production"], {"name": "Studio work", "description": "Client design projects"})
-put("/pillars", sp["Reputation"], {"archived": True})
-sp["Studio work"] = sp.pop("Production")
-sproj = create("/projects", {"name": "Bakery brand identity", "pillar_id": sp["Studio work"], "status": "planned",
-                             "priority": "high", "next_action": "Three logo sketches",
-                             "deadline": iso(today + dt.timedelta(days=14))})
-put("/projects", sproj["id"], {"status": "in_progress"})
-st = create("/targets", {"name": "Drawing practice", "pillar_id": sp["Knowledge"], "quantity": 5, "unit": "sessions"})
-create("/targets", {"name": "Swimming", "pillar_id": sp["Health"], "quantity": 2, "unit": "workouts"})
-for d, title, pillar, project, target, done in [
-    (-2, "Logo sketches - round 1", "Studio work", sproj["id"], None, True),
-    (-1, "Figure drawing, 30 min", "Knowledge", None, st["id"], True),
-    (0, "Figure drawing, 30 min", "Knowledge", None, st["id"], False),
-    (0, "Send the bakery a mood board", "Studio work", sproj["id"], None, False),
-    (2, "Update Behance with two projects", "Career", None, None, False),
-]:
-    body = {"title": title, "pillar_id": sp[pillar], "due_date": iso(today + dt.timedelta(days=d))}
-    if project:
-        body["project_id"] = project
-    if target:
-        body["target_id"] = target
-    t = create("/tasks", body)
-    if done:
-        complete(t["id"], max(today + dt.timedelta(days=d), THIS_WEEK))
-create("/notes", {"title": "Colour ideas for the bakery", "body": "Warm cream, dark chocolate, one bright cherry accent.",
-                  "pillar_id": sp["Studio work"], "project_id": sproj["id"], "pinned": True})
+# The notices about six weeks of handing out work have been seen. What the
+# bell shows a visitor is what the reminders raise for today.
+for who in (A, L, S, O):
+    as_(who)
+    call("POST", "/notifications/read-all", {})
 
 as_("admin")
-print("activity: Karim -", len(rows("/tasks")), "tasks,", len(rows("/target_weeks")), "target weeks,",
-      len(rows("/weekly_reviews")), "reviews; Sara has her own")
+late = len(rows("/tasks?f[overdue]=true"))
+due_today = len(rows("/tasks?f[today]=true"))
+done = len(rows("/tasks?f[status][in]=done"))
+print(f"activity: {made_goals} goals, {made_tasks} tasks ({done} finished, {due_today} on today's list, {late} overdue)")
+for g in rows("/goals?sort=title"):
+    print(f"  {g['status']:9} {int(g['progress']):3d}%  {g['title']}")

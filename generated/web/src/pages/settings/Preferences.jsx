@@ -46,20 +46,6 @@ export default function Preferences() {
 
       <Card {...styleTokens.surface}>
         <SectionHeading
-          title={t('ui.language', 'Language')}
-          subtitle={t('ui.language_subtitle', 'Also sets the writing direction of the whole application.')}
-        />
-        <Select
-          maw={280}
-          data={LANGUAGES.map((l) => ({ value: l.code, label: l.label }))}
-          value={lang}
-          onChange={(v) => v && setLang(v)}
-          allowDeselect={false}
-        />
-      </Card>
-
-      <Card {...styleTokens.surface}>
-        <SectionHeading
           title={t('ui.appearance', 'Appearance')}
           subtitle={t(
             'ui.appearance_subtitle',

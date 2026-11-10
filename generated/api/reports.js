@@ -9,7 +9,7 @@
 const express = require('express');
 const { db } = require('./db.js');
 const { sendExport } = require('./export.js');
-const { BadRequest, filterKeys, present, numberValue, stringValue } = require('./list.js');
+const { BadRequest, filterKeys, present, listValue, numberValue, stringValue } = require('./list.js');
 const { levelFor } = require('./permissions.js');
 
 const router = express.Router();
@@ -17,20 +17,22 @@ const router = express.Router();
 // Each entry is a finished query plus what the frontend needs to draw it.
 // The SQL is a constant: no part of it comes from the request.
 const REPORTS = {
-  completed_by_month: {
-    name: "completed_by_month",
-    title: "Tasks completed per month",
-    table: "tasks",
-    bucket: "month",
-    groupLabel: "Month",
+  category_progress: {
+    name: "category_progress",
+    title: "Progress by category",
+    table: "goals",
+    bucket: "none",
+    groupLabel: "Category",
     metrics: [
-      { key: "completed", label: "Completed", kind: "int" },
+      { key: "average_progress", label: "Average progress %", kind: "decimal" },
+      { key: "goals", label: "Goals", kind: "int" },
     ],
     sql: `
-      SELECT to_char(CAST(tasks.completed_on AS DATE), 'YYYY-MM') AS bucket,
-             COUNT(*) AS completed
-      FROM tasks
-      WHERE ((((CASE ((((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.completed_on IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      SELECT (SELECT categories.name FROM categories WHERE categories.id = goals.category_id) AS bucket,
+             AVG(((CASE WHEN (((CASE ((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE tasks.weight END))) FROM tasks WHERE tasks.goal_id = goals.id) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST((100 * (SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN tasks.weight ELSE 0 END))) FROM tasks WHERE tasks.goal_id = goals.id)) AS DOUBLE PRECISION) / (SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE tasks.weight END))) FROM tasks WHERE tasks.goal_id = goals.id)) AS NUMERIC), 0) ELSE (CASE WHEN (((CASE (goals.status = 'achieved') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 100 ELSE 0 END) END))) AS average_progress,
+             COUNT(*) AS goals
+      FROM goals
+      WHERE ((((CASE (goals.status <> 'dropped') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY bucket
@@ -43,49 +45,26 @@ const REPORTS = {
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
     hasWhere: true,
-    // Compiled from params:. A ?f[...] key outside this set is a 400
-    // rather than a no-op, exactly as it is on a list - a typo'd
-    // parameter must never quietly widen a report.
-    paramFields: new Set(["pillar"]),
-    // What the report page draws its filter bar from. The same
-    // descriptors a list page compiles, so it is the same component.
-    params: [
-      {
-        field: "pillar",
-        labelKey: "tasks.pillar",
-        label: "Pillar",
-        type: "select",
-        optionsTable: "pillars",
-        optionsLabelKey: "name",
-      },
-    ],
-    // One literal fragment per declared param, over a column that came
-    // from the schema. Nothing here is assembled from the request.
-    readerWhere(f, clauses, values) {
-      if (present(f["pillar"])) {
-        clauses.push('pillar_id = ?');
-        values.push(numberValue(f["pillar"], "pillar"));
-      }
-    },
-    ownerColumn: "owner_id",
   },
-  completed_by_pillar: {
-    name: "completed_by_pillar",
-    title: "Tasks completed by pillar",
+  done_by_person: {
+    name: "done_by_person",
+    title: "Tasks finished by person",
     table: "tasks",
     bucket: "none",
-    groupLabel: "Pillar",
+    groupLabel: "Person",
     metrics: [
-      { key: "completed", label: "Completed", kind: "int" },
+      { key: "finished", label: "Finished", kind: "int" },
+      { key: "size", label: "Size", kind: "int" },
     ],
     sql: `
-      SELECT (SELECT pillars.name FROM pillars WHERE pillars.id = tasks.pillar_id) AS bucket,
-             COUNT(*) AS completed
+      SELECT (SELECT users.name FROM users WHERE users.id = tasks.assignee_id) AS bucket,
+             COUNT(*) AS finished,
+             SUM(tasks.weight) AS size
       FROM tasks
-      WHERE ((((CASE ((((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.completed_on IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      WHERE ((((CASE ((((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.done_on IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
-      ORDER BY bucket
+      ORDER BY finished DESC
       LIMIT 500
     `,
     // Whether the compiled query already opens a WHERE, decided at
@@ -98,79 +77,23 @@ const REPORTS = {
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["completed_on"]),
+    paramFields: new Set(["done_on", "goal"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
       {
-        field: "completed_on",
-        labelKey: "tasks.completed_on",
-        label: "Completed On",
-        type: "date_range",
-      },
-    ],
-    // One literal fragment per declared param, over a column that came
-    // from the schema. Nothing here is assembled from the request.
-    readerWhere(f, clauses, values) {
-      // Dates are stored as ISO text, so these are string comparisons -
-      // which is precisely why ISO is the storage format.
-      if (present(f["completed_on"]?.from)) {
-        clauses.push('completed_on >= ?');
-        values.push(stringValue(f["completed_on"].from, "completed_on" + '.from'));
-      }
-      if (present(f["completed_on"]?.to)) {
-        clauses.push('completed_on <= ?');
-        values.push(stringValue(f["completed_on"].to, "completed_on" + '.to'));
-      }
-    },
-    ownerColumn: "owner_id",
-  },
-  completed_by_week: {
-    name: "completed_by_week",
-    title: "Tasks completed per week",
-    table: "tasks",
-    bucket: "day",
-    groupLabel: "Week of",
-    metrics: [
-      { key: "completed", label: "Completed", kind: "int" },
-    ],
-    sql: `
-      SELECT to_char(CAST((to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) AS DATE), 'YYYY-MM-DD') AS bucket,
-             COUNT(*) AS completed
-      FROM tasks
-      WHERE ((((CASE ((((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.completed_on IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
-      GROUP BY bucket
-      
-      ORDER BY bucket
-      LIMIT 500
-    `,
-    // Whether the compiled query already opens a WHERE, decided at
-    // generate time rather than by looking for the word in the SQL.
-    // A group axis that hops a belongs_to compiles to a correlated
-    // subquery, and that subquery has a WHERE of its own - so sniffing
-    // the string says "yes" for a query whose top level has none, and
-    // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: true,
-    // Compiled from params:. A ?f[...] key outside this set is a 400
-    // rather than a no-op, exactly as it is on a list - a typo'd
-    // parameter must never quietly widen a report.
-    paramFields: new Set(["completed_on", "pillar"]),
-    // What the report page draws its filter bar from. The same
-    // descriptors a list page compiles, so it is the same component.
-    params: [
-      {
-        field: "completed_on",
-        labelKey: "tasks.completed_on",
-        label: "Completed On",
+        field: "done_on",
+        labelKey: "tasks.done_on",
+        label: "Done On",
         type: "date_range",
       },
       {
-        field: "pillar",
-        labelKey: "tasks.pillar",
-        label: "Pillar",
+        field: "goal",
+        labelKey: "tasks.goal",
+        label: "Goal",
         type: "select",
-        optionsTable: "pillars",
-        optionsLabelKey: "name",
+        optionsTable: "goals",
+        optionsLabelKey: "title",
       },
     ],
     // One literal fragment per declared param, over a column that came
@@ -178,35 +101,117 @@ const REPORTS = {
     readerWhere(f, clauses, values) {
       // Dates are stored as ISO text, so these are string comparisons -
       // which is precisely why ISO is the storage format.
-      if (present(f["completed_on"]?.from)) {
-        clauses.push('completed_on >= ?');
-        values.push(stringValue(f["completed_on"].from, "completed_on" + '.from'));
+      if (present(f["done_on"]?.from)) {
+        clauses.push('done_on >= ?');
+        values.push(stringValue(f["done_on"].from, "done_on" + '.from'));
       }
-      if (present(f["completed_on"]?.to)) {
-        clauses.push('completed_on <= ?');
-        values.push(stringValue(f["completed_on"].to, "completed_on" + '.to'));
+      if (present(f["done_on"]?.to)) {
+        clauses.push('done_on <= ?');
+        values.push(stringValue(f["done_on"].to, "done_on" + '.to'));
       }
-      if (present(f["pillar"])) {
-        clauses.push('pillar_id = ?');
-        values.push(numberValue(f["pillar"], "pillar"));
+      if (present(f["goal"])) {
+        clauses.push('goal_id = ?');
+        values.push(numberValue(f["goal"], "goal"));
       }
     },
-    ownerColumn: "owner_id",
+    ownerColumn: "creator_id",
+  },
+  done_by_week: {
+    name: "done_by_week",
+    title: "Tasks finished per week",
+    table: "tasks",
+    bucket: "week",
+    groupLabel: "Week",
+    metrics: [
+      { key: "finished", label: "Finished", kind: "int" },
+      { key: "size", label: "Size", kind: "int" },
+    ],
+    sql: `
+      SELECT to_char(CAST(tasks.done_on AS DATE), 'IYYY-"W"IW') AS bucket,
+             COUNT(*) AS finished,
+             SUM(tasks.weight) AS size
+      FROM tasks
+      WHERE ((((CASE ((((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.done_on IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY bucket
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: true,
+    // Compiled from params:. A ?f[...] key outside this set is a 400
+    // rather than a no-op, exactly as it is on a list - a typo'd
+    // parameter must never quietly widen a report.
+    paramFields: new Set(["done_on", "assignee", "goal"]),
+    // What the report page draws its filter bar from. The same
+    // descriptors a list page compiles, so it is the same component.
+    params: [
+      {
+        field: "done_on",
+        labelKey: "tasks.done_on",
+        label: "Done On",
+        type: "date_range",
+      },
+      {
+        field: "assignee",
+        labelKey: "tasks.assignee",
+        label: "Assignee",
+        type: "select",
+        optionsTable: "users",
+        optionsLabelKey: "id",
+      },
+      {
+        field: "goal",
+        labelKey: "tasks.goal",
+        label: "Goal",
+        type: "select",
+        optionsTable: "goals",
+        optionsLabelKey: "title",
+      },
+    ],
+    // One literal fragment per declared param, over a column that came
+    // from the schema. Nothing here is assembled from the request.
+    readerWhere(f, clauses, values) {
+      // Dates are stored as ISO text, so these are string comparisons -
+      // which is precisely why ISO is the storage format.
+      if (present(f["done_on"]?.from)) {
+        clauses.push('done_on >= ?');
+        values.push(stringValue(f["done_on"].from, "done_on" + '.from'));
+      }
+      if (present(f["done_on"]?.to)) {
+        clauses.push('done_on <= ?');
+        values.push(stringValue(f["done_on"].to, "done_on" + '.to'));
+      }
+      if (present(f["assignee"])) {
+        clauses.push('assignee_id = ?');
+        values.push(numberValue(f["assignee"], "assignee"));
+      }
+      if (present(f["goal"])) {
+        clauses.push('goal_id = ?');
+        values.push(numberValue(f["goal"], "goal"));
+      }
+    },
+    ownerColumn: "creator_id",
   },
   done_this_week: {
     name: "done_this_week",
-    title: "Completed this week",
+    title: "Finished in the last 7 days",
     table: "tasks",
     bucket: "none",
-    groupLabel: "Pillar",
+    groupLabel: "Person",
     metrics: [
-      { key: "completed", label: "Completed", kind: "int" },
+      { key: "finished", label: "Finished", kind: "int" },
     ],
     sql: `
-      SELECT (SELECT pillars.name FROM pillars WHERE pillars.id = tasks.pillar_id) AS bucket,
-             COUNT(*) AS completed
+      SELECT (SELECT users.name FROM users WHERE users.id = tasks.assignee_id) AS bucket,
+             COUNT(*) AS finished
       FROM tasks
-      WHERE ((((CASE (((CASE WHEN (((CASE ((((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD') = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END)) = 1) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      WHERE ((((CASE ((((CASE ((((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.done_on IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST(tasks.done_on AS TIMESTAMP))) / 86400) AS INTEGER) <= 7) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY bucket
@@ -219,29 +224,55 @@ const REPORTS = {
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
     hasWhere: true,
-    ownerColumn: "owner_id",
+    ownerColumn: "creator_id",
   },
-  planned_vs_done: {
-    name: "planned_vs_done",
-    title: "Planned and completed per week",
+  due_today: {
+    name: "due_today",
+    title: "Due today",
     table: "tasks",
-    bucket: "day",
-    groupLabel: "Week of",
+    bucket: "none",
+    groupLabel: "Person",
     metrics: [
-      { key: "planned", label: "Planned", kind: "int" },
-      { key: "completed", label: "Completed", kind: "int" },
-      { key: "completion", label: "Completion %", kind: "decimal" },
+      { key: "tasks", label: "Tasks", kind: "int" },
     ],
     sql: `
-      SELECT to_char(CAST((to_char(CAST(tasks.due_date AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) AS DATE), 'YYYY-MM-DD') AS bucket,
-             COUNT(*) AS planned,
-             SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) AS completed,
-             ROUND(CAST((CAST((100 * SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END)))) AS DOUBLE PRECISION) / COUNT(*)) AS NUMERIC), 0) AS completion
+      SELECT (SELECT users.name FROM users WHERE users.id = tasks.assignee_id) AS bucket,
+             COUNT(*) AS tasks
       FROM tasks
-      WHERE ((((CASE ((((CASE (tasks.status <> 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      WHERE ((((CASE ((((CASE (((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) = 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY bucket
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: true,
+    ownerColumn: "creator_id",
+  },
+  goal_progress: {
+    name: "goal_progress",
+    title: "Progress of running goals",
+    table: "goals",
+    bucket: "none",
+    groupLabel: "Goal",
+    metrics: [
+      { key: "progress", label: "Progress %", kind: "decimal" },
+      { key: "open_tasks", label: "Open tasks", kind: "int" },
+    ],
+    sql: `
+      SELECT goals.title AS bucket,
+             MAX(((CASE WHEN (((CASE ((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE tasks.weight END))) FROM tasks WHERE tasks.goal_id = goals.id) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST((100 * (SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN tasks.weight ELSE 0 END))) FROM tasks WHERE tasks.goal_id = goals.id)) AS DOUBLE PRECISION) / (SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE tasks.weight END))) FROM tasks WHERE tasks.goal_id = goals.id)) AS NUMERIC), 0) ELSE (CASE WHEN (((CASE (goals.status = 'achieved') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 100 ELSE 0 END) END))) AS progress,
+             SUM((COALESCE((SELECT SUM(((CASE WHEN (((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE tasks.goal_id = goals.id), 0))) AS open_tasks
+      FROM goals
+      WHERE (((((CASE ((((CASE (goals.status = 'planned') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (goals.status = 'active') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0))%EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY progress DESC
       LIMIT 500
     `,
     // Whether the compiled query already opens a WHERE, decided at
@@ -254,28 +285,192 @@ const REPORTS = {
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["due_date", "pillar"]),
+    paramFields: new Set(["category", "owner"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
+      {
+        field: "category",
+        labelKey: "goals.category",
+        label: "Category",
+        type: "select",
+        optionsTable: "categories",
+        optionsLabelKey: "name",
+      },
+      {
+        field: "owner",
+        labelKey: "goals.owner",
+        label: "Owner",
+        type: "select",
+        optionsTable: "users",
+        optionsLabelKey: "id",
+      },
+    ],
+    // One literal fragment per declared param, over a column that came
+    // from the schema. Nothing here is assembled from the request.
+    readerWhere(f, clauses, values) {
+      if (present(f["category"])) {
+        clauses.push('category_id = ?');
+        values.push(numberValue(f["category"], "category"));
+      }
+      if (present(f["owner"])) {
+        clauses.push('owner_id = ?');
+        values.push(numberValue(f["owner"], "owner"));
+      }
+    },
+  },
+  goals_by_status: {
+    name: "goals_by_status",
+    title: "Goals by status",
+    table: "goals",
+    bucket: "none",
+    groupLabel: "Status",
+    metrics: [
+      { key: "goals", label: "Goals", kind: "int" },
+    ],
+    sql: `
+      SELECT goals.status AS bucket,
+             COUNT(*) AS goals
+      FROM goals
+      %EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY bucket
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: false,
+  },
+  goals_late: {
+    name: "goals_late",
+    title: "Goals past their target date",
+    table: "goals",
+    bucket: "none",
+    groupLabel: "Owner",
+    metrics: [
+      { key: "goals", label: "Goals", kind: "int" },
+    ],
+    sql: `
+      SELECT (SELECT users.name FROM users WHERE users.id = goals.owner_id) AS bucket,
+             COUNT(*) AS goals
+      FROM goals
+      WHERE (((((CASE ((((CASE ((((CASE ((((CASE (goals.status = 'planned') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (goals.status = 'active') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (goals.target_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(goals.target_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) < 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0))%EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY bucket
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: true,
+  },
+  goals_running: {
+    name: "goals_running",
+    title: "Running goals",
+    table: "goals",
+    bucket: "none",
+    groupLabel: "Running",
+    metrics: [
+      { key: "goals", label: "Goals", kind: "int" },
+      { key: "average_progress", label: "Average progress", kind: "decimal" },
+    ],
+    sql: `
+      SELECT ((CASE ((((CASE (goals.status = 'planned') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (goals.status = 'active') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) AS bucket,
+             COUNT(*) AS goals,
+             AVG(((CASE WHEN (((CASE ((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE tasks.weight END))) FROM tasks WHERE tasks.goal_id = goals.id) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST((100 * (SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'done') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN tasks.weight ELSE 0 END))) FROM tasks WHERE tasks.goal_id = goals.id)) AS DOUBLE PRECISION) / (SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE tasks.weight END))) FROM tasks WHERE tasks.goal_id = goals.id)) AS NUMERIC), 0) ELSE (CASE WHEN (((CASE (goals.status = 'achieved') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 100 ELSE 0 END) END))) AS average_progress
+      FROM goals
+      WHERE (((((CASE ((((CASE (goals.status = 'planned') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (goals.status = 'active') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0))%EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY bucket
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: true,
+  },
+  open_by_person: {
+    name: "open_by_person",
+    title: "Open tasks by person",
+    table: "tasks",
+    bucket: "none",
+    groupLabel: "Person",
+    metrics: [
+      { key: "tasks", label: "Tasks", kind: "int" },
+      { key: "size", label: "Size", kind: "int" },
+    ],
+    sql: `
+      SELECT (SELECT users.name FROM users WHERE users.id = tasks.assignee_id) AS bucket,
+             COUNT(*) AS tasks,
+             SUM(tasks.weight) AS size
+      FROM tasks
+      WHERE (((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0))%EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY tasks DESC
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: true,
+    // Compiled from params:. A ?f[...] key outside this set is a 400
+    // rather than a no-op, exactly as it is on a list - a typo'd
+    // parameter must never quietly widen a report.
+    paramFields: new Set(["goal", "priority", "due_date"]),
+    // What the report page draws its filter bar from. The same
+    // descriptors a list page compiles, so it is the same component.
+    params: [
+      {
+        field: "goal",
+        labelKey: "tasks.goal",
+        label: "Goal",
+        type: "select",
+        optionsTable: "goals",
+        optionsLabelKey: "title",
+      },
+      {
+        field: "priority",
+        labelKey: "tasks.priority",
+        label: "Priority",
+        type: "multiselect",
+        options: [{ value: "low", labelKey: "tasks.priority.low", label: "low" }, { value: "normal", labelKey: "tasks.priority.normal", label: "normal" }, { value: "high", labelKey: "tasks.priority.high", label: "high" }, { value: "urgent", labelKey: "tasks.priority.urgent", label: "urgent" }],
+      },
       {
         field: "due_date",
         labelKey: "tasks.due_date",
         label: "Due Date",
         type: "date_range",
       },
-      {
-        field: "pillar",
-        labelKey: "tasks.pillar",
-        label: "Pillar",
-        type: "select",
-        optionsTable: "pillars",
-        optionsLabelKey: "name",
-      },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
     readerWhere(f, clauses, values) {
+      if (present(f["goal"])) {
+        clauses.push('goal_id = ?');
+        values.push(numberValue(f["goal"], "goal"));
+      }
+      if (present(f["priority"]?.in)) {
+        const items = listValue(f["priority"].in, "priority").map((v) => stringValue(v, "priority"));
+        clauses.push(`priority IN (${items.map(() => '?').join(', ')})`);
+        values.push(...items);
+      }
       // Dates are stored as ISO text, so these are string comparisons -
       // which is precisely why ISO is the storage format.
       if (present(f["due_date"]?.from)) {
@@ -286,329 +481,23 @@ const REPORTS = {
         clauses.push('due_date <= ?');
         values.push(stringValue(f["due_date"].to, "due_date" + '.to'));
       }
-      if (present(f["pillar"])) {
-        clauses.push('pillar_id = ?');
-        values.push(numberValue(f["pillar"], "pillar"));
-      }
     },
-    ownerColumn: "owner_id",
+    ownerColumn: "creator_id",
   },
-  project_activity: {
-    name: "project_activity",
-    title: "Project activity",
+  open_by_priority: {
+    name: "open_by_priority",
+    title: "Open tasks by priority",
     table: "tasks",
     bucket: "none",
-    groupLabel: "Project",
-    metrics: [
-      { key: "tasks_completed", label: "Tasks completed", kind: "int" },
-    ],
-    sql: `
-      SELECT (SELECT projects.name FROM projects WHERE projects.id = tasks.project_id) AS bucket,
-             COUNT(*) AS tasks_completed
-      FROM tasks
-      WHERE ((((CASE ((((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.project_id IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
-      GROUP BY bucket
-      
-      ORDER BY tasks_completed DESC
-      LIMIT 500
-    `,
-    // Whether the compiled query already opens a WHERE, decided at
-    // generate time rather than by looking for the word in the SQL.
-    // A group axis that hops a belongs_to compiles to a correlated
-    // subquery, and that subquery has a WHERE of its own - so sniffing
-    // the string says "yes" for a query whose top level has none, and
-    // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: true,
-    // Compiled from params:. A ?f[...] key outside this set is a 400
-    // rather than a no-op, exactly as it is on a list - a typo'd
-    // parameter must never quietly widen a report.
-    paramFields: new Set(["completed_on", "pillar"]),
-    // What the report page draws its filter bar from. The same
-    // descriptors a list page compiles, so it is the same component.
-    params: [
-      {
-        field: "completed_on",
-        labelKey: "tasks.completed_on",
-        label: "Completed On",
-        type: "date_range",
-      },
-      {
-        field: "pillar",
-        labelKey: "tasks.pillar",
-        label: "Pillar",
-        type: "select",
-        optionsTable: "pillars",
-        optionsLabelKey: "name",
-      },
-    ],
-    // One literal fragment per declared param, over a column that came
-    // from the schema. Nothing here is assembled from the request.
-    readerWhere(f, clauses, values) {
-      // Dates are stored as ISO text, so these are string comparisons -
-      // which is precisely why ISO is the storage format.
-      if (present(f["completed_on"]?.from)) {
-        clauses.push('completed_on >= ?');
-        values.push(stringValue(f["completed_on"].from, "completed_on" + '.from'));
-      }
-      if (present(f["completed_on"]?.to)) {
-        clauses.push('completed_on <= ?');
-        values.push(stringValue(f["completed_on"].to, "completed_on" + '.to'));
-      }
-      if (present(f["pillar"])) {
-        clauses.push('pillar_id = ?');
-        values.push(numberValue(f["pillar"], "pillar"));
-      }
-    },
-    ownerColumn: "owner_id",
-  },
-  reviews_history: {
-    name: "reviews_history",
-    title: "Weekly reviews",
-    table: "weekly_reviews",
-    bucket: "day",
-    groupLabel: "Week of",
-    metrics: [
-      { key: "completion", label: "Completion %", kind: "decimal" },
-      { key: "targets", label: "Targets %", kind: "decimal" },
-      { key: "completed", label: "Completed", kind: "int" },
-    ],
-    sql: `
-      SELECT to_char(CAST(weekly_reviews.week_start AS DATE), 'YYYY-MM-DD') AS bucket,
-             MAX(((CASE WHEN (((CASE (COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE 1 END))) FROM tasks WHERE tasks.owner_id = weekly_reviews.owner_id AND (to_char(CAST(tasks.due_date AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = weekly_reviews.week_start), 0) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST((100 * COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE tasks.owner_id = weekly_reviews.owner_id AND (to_char(CAST(tasks.due_date AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = weekly_reviews.week_start), 0)) AS DOUBLE PRECISION) / (SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 0 ELSE 1 END))) FROM tasks WHERE tasks.owner_id = weekly_reviews.owner_id AND (to_char(CAST(tasks.due_date AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = weekly_reviews.week_start)) AS NUMERIC), 0) ELSE NULL END))) AS completion,
-             MAX(((CASE WHEN (((CASE (COALESCE((SELECT SUM(target_weeks.quantity) FROM target_weeks WHERE target_weeks.owner_id = weekly_reviews.owner_id AND target_weeks.week_start = weekly_reviews.week_start), 0) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST((100 * COALESCE((SELECT SUM((LEAST((target_weeks.done + COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = target_weeks.week_start AND tasks.owner_id = target_weeks.owner_id AND tasks.target_id = target_weeks.target_id), 0)), target_weeks.quantity))) FROM target_weeks WHERE target_weeks.owner_id = weekly_reviews.owner_id AND target_weeks.week_start = weekly_reviews.week_start), 0)) AS DOUBLE PRECISION) / (SELECT SUM(target_weeks.quantity) FROM target_weeks WHERE target_weeks.owner_id = weekly_reviews.owner_id AND target_weeks.week_start = weekly_reviews.week_start)) AS NUMERIC), 0) ELSE NULL END))) AS targets,
-             MAX((COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = weekly_reviews.week_start AND tasks.owner_id = weekly_reviews.owner_id), 0))) AS completed
-      FROM weekly_reviews
-      %EXTRA%
-      GROUP BY bucket
-      
-      ORDER BY bucket
-      LIMIT 500
-    `,
-    // Whether the compiled query already opens a WHERE, decided at
-    // generate time rather than by looking for the word in the SQL.
-    // A group axis that hops a belongs_to compiles to a correlated
-    // subquery, and that subquery has a WHERE of its own - so sniffing
-    // the string says "yes" for a query whose top level has none, and
-    // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
-    ownerColumn: "owner_id",
-  },
-  targets_by_pillar: {
-    name: "targets_by_pillar",
-    title: "Target achievement by pillar",
-    table: "target_weeks",
-    bucket: "none",
-    groupLabel: "Pillar",
-    metrics: [
-      { key: "weeks", label: "Weeks", kind: "int" },
-      { key: "target", label: "Target", kind: "int" },
-      { key: "achieved", label: "Achieved", kind: "int" },
-      { key: "hit_rate", label: "Hit rate %", kind: "decimal" },
-    ],
-    sql: `
-      SELECT (SELECT pillars.name FROM pillars WHERE pillars.id = target_weeks.pillar_id) AS bucket,
-             COUNT(*) AS weeks,
-             SUM(target_weeks.quantity) AS target,
-             SUM((LEAST((target_weeks.done + COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = target_weeks.week_start AND tasks.owner_id = target_weeks.owner_id AND tasks.target_id = target_weeks.target_id), 0)), target_weeks.quantity))) AS achieved,
-             ROUND(CAST((CAST((100 * SUM((LEAST((target_weeks.done + COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = target_weeks.week_start AND tasks.owner_id = target_weeks.owner_id AND tasks.target_id = target_weeks.target_id), 0)), target_weeks.quantity)))) AS DOUBLE PRECISION) / SUM(target_weeks.quantity)) AS NUMERIC), 0) AS hit_rate
-      FROM target_weeks
-      %EXTRA%
-      GROUP BY bucket
-      
-      ORDER BY bucket
-      LIMIT 500
-    `,
-    // Whether the compiled query already opens a WHERE, decided at
-    // generate time rather than by looking for the word in the SQL.
-    // A group axis that hops a belongs_to compiles to a correlated
-    // subquery, and that subquery has a WHERE of its own - so sniffing
-    // the string says "yes" for a query whose top level has none, and
-    // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
-    // Compiled from params:. A ?f[...] key outside this set is a 400
-    // rather than a no-op, exactly as it is on a list - a typo'd
-    // parameter must never quietly widen a report.
-    paramFields: new Set(["week_start"]),
-    // What the report page draws its filter bar from. The same
-    // descriptors a list page compiles, so it is the same component.
-    params: [
-      {
-        field: "week_start",
-        labelKey: "target_weeks.week_start",
-        label: "Week Start",
-        type: "date_range",
-      },
-    ],
-    // One literal fragment per declared param, over a column that came
-    // from the schema. Nothing here is assembled from the request.
-    readerWhere(f, clauses, values) {
-      // Dates are stored as ISO text, so these are string comparisons -
-      // which is precisely why ISO is the storage format.
-      if (present(f["week_start"]?.from)) {
-        clauses.push('week_start >= ?');
-        values.push(stringValue(f["week_start"].from, "week_start" + '.from'));
-      }
-      if (present(f["week_start"]?.to)) {
-        clauses.push('week_start <= ?');
-        values.push(stringValue(f["week_start"].to, "week_start" + '.to'));
-      }
-    },
-    ownerColumn: "owner_id",
-  },
-  targets_by_week: {
-    name: "targets_by_week",
-    title: "Weekly target achievement",
-    table: "target_weeks",
-    bucket: "day",
-    groupLabel: "Week of",
-    metrics: [
-      { key: "target", label: "Target", kind: "int" },
-      { key: "achieved", label: "Achieved", kind: "int" },
-      { key: "hit_rate", label: "Hit rate %", kind: "decimal" },
-    ],
-    sql: `
-      SELECT to_char(CAST(target_weeks.week_start AS DATE), 'YYYY-MM-DD') AS bucket,
-             SUM(target_weeks.quantity) AS target,
-             SUM((LEAST((target_weeks.done + COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = target_weeks.week_start AND tasks.owner_id = target_weeks.owner_id AND tasks.target_id = target_weeks.target_id), 0)), target_weeks.quantity))) AS achieved,
-             ROUND(CAST((CAST((100 * SUM((LEAST((target_weeks.done + COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = target_weeks.week_start AND tasks.owner_id = target_weeks.owner_id AND tasks.target_id = target_weeks.target_id), 0)), target_weeks.quantity)))) AS DOUBLE PRECISION) / SUM(target_weeks.quantity)) AS NUMERIC), 0) AS hit_rate
-      FROM target_weeks
-      %EXTRA%
-      GROUP BY bucket
-      
-      ORDER BY bucket
-      LIMIT 500
-    `,
-    // Whether the compiled query already opens a WHERE, decided at
-    // generate time rather than by looking for the word in the SQL.
-    // A group axis that hops a belongs_to compiles to a correlated
-    // subquery, and that subquery has a WHERE of its own - so sniffing
-    // the string says "yes" for a query whose top level has none, and
-    // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
-    // Compiled from params:. A ?f[...] key outside this set is a 400
-    // rather than a no-op, exactly as it is on a list - a typo'd
-    // parameter must never quietly widen a report.
-    paramFields: new Set(["week_start", "pillar"]),
-    // What the report page draws its filter bar from. The same
-    // descriptors a list page compiles, so it is the same component.
-    params: [
-      {
-        field: "week_start",
-        labelKey: "target_weeks.week_start",
-        label: "Week Start",
-        type: "date_range",
-      },
-      {
-        field: "pillar",
-        labelKey: "target_weeks.pillar",
-        label: "Pillar",
-        type: "select",
-        optionsTable: "pillars",
-        optionsLabelKey: "name",
-      },
-    ],
-    // One literal fragment per declared param, over a column that came
-    // from the schema. Nothing here is assembled from the request.
-    readerWhere(f, clauses, values) {
-      // Dates are stored as ISO text, so these are string comparisons -
-      // which is precisely why ISO is the storage format.
-      if (present(f["week_start"]?.from)) {
-        clauses.push('week_start >= ?');
-        values.push(stringValue(f["week_start"].from, "week_start" + '.from'));
-      }
-      if (present(f["week_start"]?.to)) {
-        clauses.push('week_start <= ?');
-        values.push(stringValue(f["week_start"].to, "week_start" + '.to'));
-      }
-      if (present(f["pillar"])) {
-        clauses.push('pillar_id = ?');
-        values.push(numberValue(f["pillar"], "pillar"));
-      }
-    },
-    ownerColumn: "owner_id",
-  },
-  targets_this_week: {
-    name: "targets_this_week",
-    title: "Weekly targets this week",
-    table: "target_weeks",
-    bucket: "none",
-    groupLabel: "Pillar",
-    metrics: [
-      { key: "target", label: "Target", kind: "int" },
-      { key: "achieved", label: "Achieved", kind: "int" },
-      { key: "hit_rate", label: "Hit rate %", kind: "decimal" },
-    ],
-    sql: `
-      SELECT (SELECT pillars.name FROM pillars WHERE pillars.id = target_weeks.pillar_id) AS bucket,
-             SUM(target_weeks.quantity) AS target,
-             SUM((LEAST((target_weeks.done + COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = target_weeks.week_start AND tasks.owner_id = target_weeks.owner_id AND tasks.target_id = target_weeks.target_id), 0)), target_weeks.quantity))) AS achieved,
-             ROUND(CAST((CAST((100 * SUM((LEAST((target_weeks.done + COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = target_weeks.week_start AND tasks.owner_id = target_weeks.owner_id AND tasks.target_id = target_weeks.target_id), 0)), target_weeks.quantity)))) AS DOUBLE PRECISION) / SUM(target_weeks.quantity)) AS NUMERIC), 0) AS hit_rate
-      FROM target_weeks
-      WHERE (((((CASE (target_weeks.week_start = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0))%EXTRA%
-      GROUP BY bucket
-      
-      ORDER BY bucket
-      LIMIT 500
-    `,
-    // Whether the compiled query already opens a WHERE, decided at
-    // generate time rather than by looking for the word in the SQL.
-    // A group axis that hops a belongs_to compiles to a correlated
-    // subquery, and that subquery has a WHERE of its own - so sniffing
-    // the string says "yes" for a query whose top level has none, and
-    // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: true,
-    ownerColumn: "owner_id",
-  },
-  targets_week_total: {
-    name: "targets_week_total",
-    title: "This week's targets, together",
-    table: "target_weeks",
-    bucket: "none",
-    groupLabel: "Week",
-    metrics: [
-      { key: "target", label: "Target", kind: "int" },
-      { key: "achieved", label: "Achieved", kind: "int" },
-      { key: "hit_rate", label: "Hit rate %", kind: "decimal" },
-    ],
-    sql: `
-      SELECT ((CASE (target_weeks.week_start = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) AS bucket,
-             SUM(target_weeks.quantity) AS target,
-             SUM((LEAST((target_weeks.done + COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = target_weeks.week_start AND tasks.owner_id = target_weeks.owner_id AND tasks.target_id = target_weeks.target_id), 0)), target_weeks.quantity))) AS achieved,
-             ROUND(CAST((CAST((100 * SUM((LEAST((target_weeks.done + COALESCE((SELECT SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) FROM tasks WHERE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) = target_weeks.week_start AND tasks.owner_id = target_weeks.owner_id AND tasks.target_id = target_weeks.target_id), 0)), target_weeks.quantity)))) AS DOUBLE PRECISION) / SUM(target_weeks.quantity)) AS NUMERIC), 0) AS hit_rate
-      FROM target_weeks
-      WHERE (((((CASE (target_weeks.week_start = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0))%EXTRA%
-      GROUP BY bucket
-      
-      ORDER BY bucket
-      LIMIT 500
-    `,
-    // Whether the compiled query already opens a WHERE, decided at
-    // generate time rather than by looking for the word in the SQL.
-    // A group axis that hops a belongs_to compiles to a correlated
-    // subquery, and that subquery has a WHERE of its own - so sniffing
-    // the string says "yes" for a query whose top level has none, and
-    // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: true,
-    ownerColumn: "owner_id",
-  },
-  week_completion: {
-    name: "week_completion",
-    title: "This week's tasks",
-    table: "tasks",
-    bucket: "none",
-    groupLabel: "Week",
+    groupLabel: "Priority",
     metrics: [
       { key: "tasks", label: "Tasks", kind: "int" },
-      { key: "completed", label: "Completed", kind: "int" },
-      { key: "completion", label: "Completion %", kind: "decimal" },
     ],
     sql: `
-      SELECT ((CASE ((((CASE (tasks.status <> 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE ((((CASE (to_char(CAST(tasks.due_date AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD') = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD') = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) AS bucket,
-             COUNT(*) AS tasks,
-             SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END))) AS completed,
-             ROUND(CAST((CAST((100 * SUM(((CASE WHEN (((CASE (tasks.status = 'completed') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN 1 ELSE 0 END)))) AS DOUBLE PRECISION) / COUNT(*)) AS NUMERIC), 0) AS completion
+      SELECT tasks.priority AS bucket,
+             COUNT(*) AS tasks
       FROM tasks
-      WHERE (((((CASE ((((CASE (tasks.status <> 'cancelled') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE ((((CASE (to_char(CAST(tasks.due_date AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD') = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (to_char(CAST(tasks.completed_on AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.completed_on AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD') = to_char(CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS DATE) + CAST((0 - (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP) - CAST('2000-01-01' AS TIMESTAMP))) / 86400) AS INTEGER) % 7)) AS INTEGER), 'YYYY-MM-DD')) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0))%EXTRA%
+      WHERE (((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY bucket
@@ -621,7 +510,71 @@ const REPORTS = {
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
     hasWhere: true,
-    ownerColumn: "owner_id",
+    ownerColumn: "creator_id",
+  },
+  overdue_tasks: {
+    name: "overdue_tasks",
+    title: "Overdue tasks by person",
+    table: "tasks",
+    bucket: "none",
+    groupLabel: "Person",
+    metrics: [
+      { key: "tasks", label: "Tasks", kind: "int" },
+    ],
+    sql: `
+      SELECT (SELECT users.name FROM users WHERE users.id = tasks.assignee_id) AS bucket,
+             COUNT(*) AS tasks
+      FROM tasks
+      WHERE (((((CASE ((((CASE ((((CASE ((((CASE (tasks.status = 'todo') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE (tasks.status = 'doing') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (tasks.due_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(ROUND(EXTRACT(EPOCH FROM (CAST(tasks.due_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) < 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0))%EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY tasks DESC
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: true,
+    // Compiled from params:. A ?f[...] key outside this set is a 400
+    // rather than a no-op, exactly as it is on a list - a typo'd
+    // parameter must never quietly widen a report.
+    paramFields: new Set(["goal", "priority"]),
+    // What the report page draws its filter bar from. The same
+    // descriptors a list page compiles, so it is the same component.
+    params: [
+      {
+        field: "goal",
+        labelKey: "tasks.goal",
+        label: "Goal",
+        type: "select",
+        optionsTable: "goals",
+        optionsLabelKey: "title",
+      },
+      {
+        field: "priority",
+        labelKey: "tasks.priority",
+        label: "Priority",
+        type: "multiselect",
+        options: [{ value: "low", labelKey: "tasks.priority.low", label: "low" }, { value: "normal", labelKey: "tasks.priority.normal", label: "normal" }, { value: "high", labelKey: "tasks.priority.high", label: "high" }, { value: "urgent", labelKey: "tasks.priority.urgent", label: "urgent" }],
+      },
+    ],
+    // One literal fragment per declared param, over a column that came
+    // from the schema. Nothing here is assembled from the request.
+    readerWhere(f, clauses, values) {
+      if (present(f["goal"])) {
+        clauses.push('goal_id = ?');
+        values.push(numberValue(f["goal"], "goal"));
+      }
+      if (present(f["priority"]?.in)) {
+        const items = listValue(f["priority"].in, "priority").map((v) => stringValue(v, "priority"));
+        clauses.push(`priority IN (${items.map(() => '?').join(', ')})`);
+        values.push(...items);
+      }
+    },
+    ownerColumn: "creator_id",
   },
 };
 
@@ -635,7 +588,7 @@ const { areaAllowed } = require('./permissions.js');
 // the reports the dashboard draws stay available - the dashboard is not
 // the reporting area.
 const MONEY_REPORTS = new Set([]);
-const ON_DASHBOARD = new Set(["", "week_completion", "targets_week_total"]);
+const ON_DASHBOARD = new Set(["due_today", "overdue_tasks", "done_this_week", "goals_running", "goals_late", "goal_progress", "done_by_week", "open_by_person", "category_progress"]);
 
 function areaRefuses(report, role) {
   if (MONEY_REPORTS.has(report.name) && !areaAllowed(role, 'money')) return true;

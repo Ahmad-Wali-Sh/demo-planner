@@ -19,24 +19,26 @@ import { readFilters, describeFilter } from '../../api/listParams.js';
 const PRINT_LIMIT = 2000;
 
 const COLUMNS = [
+  { key: "title", labelKey: "tasks.title", label: "Title", kind: "string", numeric: false },
+  { key: "goal_label", labelKey: "tasks.goal", label: "Goal", kind: "string", numeric: false },
+  { key: "assignee_label", labelKey: "tasks.assignee", label: "Assignee", kind: "string", numeric: false },
+  { key: "priority", labelKey: "tasks.priority", label: "Priority", kind: "enum", numeric: false },
+  { key: "due_date", labelKey: "tasks.due_date", label: "Due Date", kind: "date", numeric: false },
+  { key: "status", labelKey: "tasks.status", label: "Status", kind: "enum", numeric: false },
 ];
 
 const FILTERS = [
   { field: "due_date", labelKey: "tasks.due_date", label: "Due Date", type: "date_range" },
   { field: "status", labelKey: "tasks.status", label: "Status", type: "multiselect" },
-  { field: "priority", labelKey: "tasks.priority", label: "Priority", type: "multiselect" },
-  { field: "pillar", labelKey: "tasks.pillar", label: "Pillar", type: "select" },
-  { field: "project", labelKey: "tasks.project", label: "Project", type: "select" },
-  { field: "area", labelKey: "tasks.area", label: "Area", type: "select" },
-  { field: "target", labelKey: "tasks.target", label: "Target", type: "select" },
+  { field: "goal", labelKey: "tasks.goal", label: "Goal", type: "select" },
+  { field: "assignee", labelKey: "tasks.assignee", label: "Assignee", type: "select", me: true },
+  { field: "priority", labelKey: "tasks.priority", label: "Priority", type: "select" },
   { field: "due_date", labelKey: "tasks.due_date", label: "Due Date", type: "date_range" },
-  { field: "completed_on", labelKey: "tasks.completed_on", label: "Completed On", type: "date_range" },
   { field: "today", labelKey: "tasks.today", label: "Today", type: "boolean" },
-  { field: "upcoming", labelKey: "tasks.upcoming", label: "Upcoming", type: "boolean" },
-  { field: "this_week", labelKey: "tasks.this_week", label: "This Week", type: "boolean" },
   { field: "overdue", labelKey: "tasks.overdue", label: "Overdue", type: "boolean" },
-  { field: "no_date", labelKey: "tasks.no_date", label: "No Date", type: "boolean" },
+  { field: "upcoming", labelKey: "tasks.upcoming", label: "Upcoming", type: "boolean" },
   { field: "is_open", labelKey: "tasks.is_open", label: "Is Open", type: "boolean" },
+  { field: "current", labelKey: "tasks.current", label: "Current", type: "boolean" },
 ];
 
 export default function TasksListPrint() {
@@ -109,7 +111,7 @@ export default function TasksListPrint() {
             <Table.Tr key={row.id}>
               {columns.map((col) => (
                 <Table.Td key={col.key} className={col.numeric ? 'numeric-cell' : undefined}>
-                  {printValue(row[col.key], col.kind, t, col.key)}
+                  {printValue(row[col.key], col.kind, t)}
                 </Table.Td>
               ))}
             </Table.Tr>
@@ -122,8 +124,8 @@ export default function TasksListPrint() {
 
 // Paper has no badges and no icons: a boolean is a word, an enum is its
 // value, everything else formats as it does on screen.
-function printValue(value, kind, t, key) {
+function printValue(value, kind, t) {
   if (value === null || value === undefined) return '';
   if (kind === 'boolean') return value ? t('ui.yes', 'Yes') : t('ui.no', 'No');
-  return formatValue(value, kind, key);
+  return formatValue(value, kind);
 }

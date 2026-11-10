@@ -20,62 +20,29 @@
 // that declares it - including a document's lines, which fail inside
 // their parent's route.
 const CHECK_MESSAGES = {
-  "color IN ('green', 'blue', 'grape', 'orange', 'teal', 'red', 'pink', 'yellow', 'indigo', 'gray')": "Color must be one of: green, blue, grape, orange, teal, red, pink, yellow, indigo, gray.",
-  "done >= 0": "Done cannot be negative.",
-  "estimate IN ('m15', 'm30', 'h1', 'h2', 'h4', 'd1')": "Estimate must be one of: m15, m30, h1, h2, h4, d1.",
-  "every IN ('daily', 'workdays', 'weekly', 'monthly')": "Every must be one of: daily, workdays, weekly, monthly.",
-  "priority IN ('low', 'medium', 'high', 'urgent')": "Priority must be one of: low, medium, high, urgent.",
-  "quantity >= 1": "Quantity must be at least 1.",
-  "quantity BETWEEN 1 AND 100": "Quantity must be between 1 and 100.",
-  "status IN ('backlog', 'planned', 'in_progress', 'on_hold', 'completed')": "Status must be one of: backlog, planned, in_progress, on_hold, completed.",
-  "status IN ('todo', 'in_progress', 'completed', 'cancelled')": "Status must be one of: todo, in_progress, completed, cancelled.",
-  "unit IN ('sessions', 'tasks', 'hours', 'workouts', 'applications', 'publications', 'posts', 'videos', 'chapters', 'other')": "Unit must be one of: sessions, tasks, hours, workouts, applications, publications, posts, videos, chapters, other.",
+  "priority IN ('low', 'normal', 'high')": "Priority must be one of: low, normal, high.",
+  "priority IN ('low', 'normal', 'high', 'urgent')": "Priority must be one of: low, normal, high, urgent.",
+  "status IN ('planned', 'active', 'achieved', 'dropped')": "Status must be one of: planned, active, achieved, dropped.",
+  "status IN ('todo', 'doing', 'done', 'cancelled')": "Status must be one of: todo, doing, done, cancelled.",
+  "weight BETWEEN 1 AND 5": "Weight must be between 1 and 5.",
 };
 
 // The same sentences, keyed by the name each CHECK was given - which is
 // how PostgreSQL reports one.
 const CHECK_MESSAGES_BY_NAME = {
-  "pillars_color_check": "Color must be one of: green, blue, grape, orange, teal, red, pink, yellow, indigo, gray.",
-  "projects_priority_check": "Priority must be one of: low, medium, high, urgent.",
-  "projects_status_check": "Status must be one of: backlog, planned, in_progress, on_hold, completed.",
-  "target_weeks_done_check": "Done cannot be negative.",
-  "target_weeks_quantity_check": "Quantity must be at least 1.",
-  "target_weeks_unit_check": "Unit must be one of: sessions, tasks, hours, workouts, applications, publications, posts, videos, chapters, other.",
-  "targets_quantity_check": "Quantity must be between 1 and 100.",
-  "targets_unit_check": "Unit must be one of: sessions, tasks, hours, workouts, applications, publications, posts, videos, chapters, other.",
-  "task_templates_estimate_check": "Estimate must be one of: m15, m30, h1, h2, h4, d1.",
-  "task_templates_every_check": "Every must be one of: daily, workdays, weekly, monthly.",
-  "task_templates_priority_check": "Priority must be one of: low, medium, high, urgent.",
-  "tasks_estimate_check": "Estimate must be one of: m15, m30, h1, h2, h4, d1.",
-  "tasks_priority_check": "Priority must be one of: low, medium, high, urgent.",
-  "tasks_status_check": "Status must be one of: todo, in_progress, completed, cancelled.",
+  "goals_priority_check": "Priority must be one of: low, normal, high.",
+  "goals_status_check": "Status must be one of: planned, active, achieved, dropped.",
+  "tasks_priority_check": "Priority must be one of: low, normal, high, urgent.",
+  "tasks_status_check": "Status must be one of: todo, doing, done, cancelled.",
+  "tasks_weight_check": "Weight must be between 1 and 5.",
 };
 
 // Display labels for the constraint kinds SQLite names a column in.
 const FIELD_LABELS = {
-  "areas.name": "Name",
-  "areas.owner_id": "Owner",
-  "areas.pillar_id": "Pillar",
-  "notes.title": "Title",
-  "pillars.name": "Name",
-  "pillars.owner_id": "Owner",
-  "projects.name": "Name",
-  "projects.pillar_id": "Pillar",
-  "target_weeks.name": "Name",
-  "target_weeks.pillar_id": "Pillar",
-  "target_weeks.quantity": "Quantity",
-  "target_weeks.target_id": "Target",
-  "target_weeks.week_start": "Week Start",
-  "targets.name": "Name",
-  "targets.pillar_id": "Pillar",
-  "targets.quantity": "Quantity",
-  "task_templates.next_date": "Next Date",
-  "task_templates.title": "Title",
-  "tasks.due_date": "Due Date",
-  "tasks.template_id": "Template",
+  "categories.name": "Name",
+  "goals.title": "Title",
   "tasks.title": "Title",
-  "weekly_reviews.owner_id": "Owner",
-  "weekly_reviews.week_start": "Week Start",
+  "tasks.weight": "Weight",
 };
 
 // describeDBError returns a readable message for a constraint failure,

@@ -33,7 +33,8 @@ import { useT } from '../../i18n.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 
 const DEFAULTS = {
-  app_name: "Sharify Planner",
+  app_name: "Goal Planner",
+  team_name: "Noor Digital",
 };
 
 export default function GeneralSettings() {
@@ -124,6 +125,12 @@ export default function GeneralSettings() {
             label={t("settings.app_name", "App Name")}
             value={values.app_name ?? ''}
             onChange={(e) => set("app_name", e.currentTarget.value)}
+            disabled={!canEdit}
+          />
+          <TextInput
+            label={t("settings.team_name", "Team Name")}
+            value={values.team_name ?? ''}
+            onChange={(e) => set("team_name", e.currentTarget.value)}
             disabled={!canEdit}
           />
         </SimpleGrid>

@@ -42,6 +42,17 @@
       "timestamps": true
     },
     {
+      "name": "watch_fires",
+      "lines": [
+        "watch TEXT NOT NULL",
+        "row_id INTEGER NOT NULL",
+        "period TEXT NOT NULL",
+        "fired_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "PRIMARY KEY (watch, row_id, period)"
+      ],
+      "without_rowid": true
+    },
+    {
       "name": "field_defaults",
       "lines": [
         "table_name TEXT NOT NULL",
@@ -51,133 +62,65 @@
       ]
     },
     {
+      "name": "notifications",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "title TEXT NOT NULL",
+        "body TEXT",
+        "level TEXT NOT NULL DEFAULT 'info' CHECK(level IN ('info', 'warning', 'critical'))",
+        "link_table TEXT",
+        "link_id INTEGER",
+        "user_id INTEGER REFERENCES users(id)",
+        "role TEXT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "CHECK((user_id IS NULL) \u003c\u003e (role IS NULL))"
+      ]
+    },
+    {
+      "name": "notifications_reads",
+      "lines": [
+        "notification_id INTEGER NOT NULL REFERENCES notifications(id)",
+        "user_id INTEGER NOT NULL REFERENCES users(id)",
+        "read_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "PRIMARY KEY (notification_id, user_id)"
+      ],
+      "without_rowid": true
+    },
+    {
       "name": "settings",
       "lines": [
         "id INTEGER PRIMARY KEY CHECK (id = 1)",
-        "app_name TEXT DEFAULT 'Sharify Planner'",
+        "app_name TEXT DEFAULT 'Goal Planner'",
+        "team_name TEXT DEFAULT 'Noor Digital'",
         "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
         "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
       ],
       "timestamps": true
     },
     {
-      "name": "areas",
+      "name": "categories",
       "lines": [
         "id INTEGER PRIMARY KEY AUTOINCREMENT",
-        "archived INTEGER DEFAULT 0",
-        "name TEXT NOT NULL",
-        "owner_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
-        "pillar_id INTEGER NOT NULL REFERENCES pillars(id) ON DELETE RESTRICT",
-        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "UNIQUE (owner_id, pillar_id, name)"
-      ],
-      "timestamps": true
-    },
-    {
-      "name": "notes",
-      "lines": [
-        "id INTEGER PRIMARY KEY AUTOINCREMENT",
-        "archived INTEGER DEFAULT 0",
-        "body TEXT",
-        "pinned INTEGER DEFAULT 0",
-        "title TEXT NOT NULL",
-        "owner_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
-        "pillar_id INTEGER REFERENCES pillars(id) ON DELETE RESTRICT",
-        "project_id INTEGER REFERENCES projects(id) ON DELETE RESTRICT",
+        "description TEXT",
+        "name TEXT NOT NULL UNIQUE",
         "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
         "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
       ],
       "timestamps": true
     },
     {
-      "name": "pillars",
+      "name": "goals",
       "lines": [
         "id INTEGER PRIMARY KEY AUTOINCREMENT",
-        "archived INTEGER DEFAULT 0",
-        "color TEXT CHECK(color IN ('green', 'blue', 'grape', 'orange', 'teal', 'red', 'pink', 'yellow', 'indigo', 'gray')) DEFAULT 'teal'",
+        "achieved_on TEXT",
         "description TEXT",
-        "name TEXT NOT NULL",
-        "sort_order INTEGER DEFAULT 10",
-        "owner_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
-        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "UNIQUE (owner_id, name)"
-      ],
-      "timestamps": true
-    },
-    {
-      "name": "projects",
-      "lines": [
-        "id INTEGER PRIMARY KEY AUTOINCREMENT",
-        "completed_on TEXT",
-        "deadline TEXT",
-        "description TEXT",
-        "name TEXT NOT NULL",
-        "next_action TEXT",
-        "priority TEXT CHECK(priority IN ('low', 'medium', 'high', 'urgent')) DEFAULT 'medium'",
+        "priority TEXT CHECK(priority IN ('low', 'normal', 'high')) DEFAULT 'normal'",
         "start_date TEXT",
-        "status TEXT CHECK(status IN ('backlog', 'planned', 'in_progress', 'on_hold', 'completed')) DEFAULT 'planned'",
-        "area_id INTEGER REFERENCES areas(id) ON DELETE RESTRICT",
-        "owner_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
-        "pillar_id INTEGER NOT NULL REFERENCES pillars(id) ON DELETE RESTRICT",
-        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
-      ],
-      "timestamps": true
-    },
-    {
-      "name": "target_weeks",
-      "lines": [
-        "id INTEGER PRIMARY KEY AUTOINCREMENT",
-        "done INTEGER CHECK(done \u003e= 0) DEFAULT 0",
-        "name TEXT NOT NULL",
-        "quantity INTEGER CHECK(quantity \u003e= 1) NOT NULL",
-        "unit TEXT CHECK(unit IN ('sessions', 'tasks', 'hours', 'workouts', 'applications', 'publications', 'posts', 'videos', 'chapters', 'other')) DEFAULT 'sessions'",
-        "week_start TEXT NOT NULL",
-        "owner_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
-        "pillar_id INTEGER NOT NULL REFERENCES pillars(id) ON DELETE RESTRICT",
-        "target_id INTEGER NOT NULL REFERENCES targets(id) ON DELETE CASCADE",
-        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "UNIQUE (target_id, week_start)"
-      ],
-      "timestamps": true
-    },
-    {
-      "name": "targets",
-      "lines": [
-        "id INTEGER PRIMARY KEY AUTOINCREMENT",
-        "active INTEGER DEFAULT 1",
-        "name TEXT NOT NULL",
-        "next_week TEXT",
-        "notes TEXT",
-        "quantity INTEGER CHECK(quantity BETWEEN 1 AND 100) NOT NULL DEFAULT 3",
-        "unit TEXT CHECK(unit IN ('sessions', 'tasks', 'hours', 'workouts', 'applications', 'publications', 'posts', 'videos', 'chapters', 'other')) DEFAULT 'sessions'",
-        "owner_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
-        "pillar_id INTEGER NOT NULL REFERENCES pillars(id) ON DELETE RESTRICT",
-        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
-      ],
-      "timestamps": true
-    },
-    {
-      "name": "task_templates",
-      "lines": [
-        "id INTEGER PRIMARY KEY AUTOINCREMENT",
-        "active INTEGER DEFAULT 1",
-        "estimate TEXT CHECK(estimate IN ('m15', 'm30', 'h1', 'h2', 'h4', 'd1'))",
-        "every TEXT CHECK(every IN ('daily', 'workdays', 'weekly', 'monthly')) DEFAULT 'weekly'",
-        "made INTEGER DEFAULT 0",
-        "next_date TEXT NOT NULL",
-        "notes TEXT",
-        "priority TEXT CHECK(priority IN ('low', 'medium', 'high', 'urgent')) DEFAULT 'medium'",
+        "status TEXT CHECK(status IN ('planned', 'active', 'achieved', 'dropped')) DEFAULT 'active'",
+        "target_date TEXT",
         "title TEXT NOT NULL",
-        "area_id INTEGER REFERENCES areas(id) ON DELETE RESTRICT",
+        "category_id INTEGER REFERENCES categories(id) ON DELETE RESTRICT",
         "owner_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
-        "pillar_id INTEGER REFERENCES pillars(id) ON DELETE RESTRICT",
-        "project_id INTEGER REFERENCES projects(id) ON DELETE RESTRICT",
-        "target_id INTEGER REFERENCES targets(id) ON DELETE RESTRICT",
         "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
         "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
       ],
@@ -187,41 +130,18 @@
       "name": "tasks",
       "lines": [
         "id INTEGER PRIMARY KEY AUTOINCREMENT",
-        "completed_at TEXT",
-        "completed_on TEXT",
+        "done_on TEXT",
         "due_date TEXT",
-        "estimate TEXT CHECK(estimate IN ('m15', 'm30', 'h1', 'h2', 'h4', 'd1'))",
         "notes TEXT",
-        "priority TEXT CHECK(priority IN ('low', 'medium', 'high', 'urgent')) DEFAULT 'medium'",
-        "status TEXT CHECK(status IN ('todo', 'in_progress', 'completed', 'cancelled')) DEFAULT 'todo'",
+        "priority TEXT CHECK(priority IN ('low', 'normal', 'high', 'urgent')) DEFAULT 'normal'",
+        "status TEXT CHECK(status IN ('todo', 'doing', 'done', 'cancelled')) DEFAULT 'todo'",
         "title TEXT NOT NULL",
-        "area_id INTEGER REFERENCES areas(id) ON DELETE RESTRICT",
-        "owner_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
-        "pillar_id INTEGER REFERENCES pillars(id) ON DELETE RESTRICT",
-        "project_id INTEGER REFERENCES projects(id) ON DELETE RESTRICT",
-        "target_id INTEGER REFERENCES targets(id) ON DELETE RESTRICT",
-        "template_id INTEGER REFERENCES task_templates(id) ON DELETE SET NULL",
+        "weight INTEGER CHECK(weight BETWEEN 1 AND 5) NOT NULL DEFAULT 1",
+        "assignee_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
+        "creator_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
+        "goal_id INTEGER REFERENCES goals(id) ON DELETE RESTRICT",
         "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "UNIQUE (template_id, due_date)"
-      ],
-      "timestamps": true
-    },
-    {
-      "name": "weekly_reviews",
-      "lines": [
-        "id INTEGER PRIMARY KEY AUTOINCREMENT",
-        "accomplished TEXT",
-        "distraction TEXT",
-        "improve TEXT",
-        "learned TEXT",
-        "missed TEXT",
-        "priorities TEXT",
-        "week_start TEXT NOT NULL",
-        "owner_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
-        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
-        "UNIQUE (owner_id, week_start)"
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
       ],
       "timestamps": true
     }

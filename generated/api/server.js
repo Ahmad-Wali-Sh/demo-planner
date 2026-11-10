@@ -23,18 +23,13 @@ const reportRoutes = require('./reports.js');
 const searchRoutes = require('./search.js');
 const userRoutes = require('./users.js');
 const { router: roleRoutes } = require('./roles.js');
-const recurring = require('./recurring.js');
+const { router: notificationRoutes } = require('./notifications.js');
+const watches = require('./watches.js');
 const fieldDefaultRoutes = require('./field-defaults.js');
 
-const areasRouter = require('./routes/areas.js');
-const notesRouter = require('./routes/notes.js');
-const pillarsRouter = require('./routes/pillars.js');
-const projectsRouter = require('./routes/projects.js');
-const targetWeeksRouter = require('./routes/target_weeks.js');
-const targetsRouter = require('./routes/targets.js');
-const taskTemplatesRouter = require('./routes/task_templates.js');
+const categoriesRouter = require('./routes/categories.js');
+const goalsRouter = require('./routes/goals.js');
 const tasksRouter = require('./routes/tasks.js');
-const weeklyReviewsRouter = require('./routes/weekly_reviews.js');
 
 if (!process.env.JWT_SECRET) {
   console.error('JWT_SECRET is not set - data/.env is missing or has been emptied.');
@@ -119,16 +114,11 @@ api.use('/users', userRoutes);
 // other, gated on full access because it is about every table at once.
 api.use('/roles', roleRoutes);
 api.use('/field-defaults', fieldDefaultRoutes);
+api.use('/notifications', notificationRoutes);
 
-api.use('/areas', areasRouter);
-api.use('/notes', notesRouter);
-api.use('/pillars', pillarsRouter);
-api.use('/projects', projectsRouter);
-api.use('/target_weeks', targetWeeksRouter);
-api.use('/targets', targetsRouter);
-api.use('/task_templates', taskTemplatesRouter);
+api.use('/categories', categoriesRouter);
+api.use('/goals', goalsRouter);
 api.use('/tasks', tasksRouter);
-api.use('/weekly_reviews', weeklyReviewsRouter);
 
 app.use('/api', api);
 
@@ -174,9 +164,11 @@ const HOST = process.env.HOST || undefined;
 })().then(
   () => app.listen(PORT, HOST, () => {
   console.log(`listening on http://${HOST || 'localhost'}:${PORT}`);
-  // The records a date made due while the server was not looking - the
-  // monthly invoices of the first, on a server started on the second.
-  recurring.start();
+  // After listening rather than before: a watch that raises four hundred
+  // notifications on a cold start should not delay the port opening.
+  // Each period also runs once here, because a restart is exactly when
+  // the world has most likely moved while nobody was looking.
+  watches.start();
   }),
   (err) => {
     console.error('the database could not be opened:', err);

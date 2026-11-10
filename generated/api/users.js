@@ -19,7 +19,7 @@
 // them is cosmetic.
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { db, seedUser } = require('./db.js');
+const { db } = require('./db.js');
 const { levelFor } = require('./permissions.js');
 const { BadRequest, parsePaging } = require('./list.js');
 const { describeDBError } = require('./constraints.js');
@@ -183,9 +183,6 @@ router.post('/', async (req, res) => {
           req.body?.name ? String(req.body.name) : null,
           req.body?.active === false ? 0 : 1,
           roleId,]);
-      // The rows every person starts with (user_seed), in the same
-      // transaction: an account is never half made.
-      await seedUser(info.lastInsertRowid);
       return info.lastInsertRowid;
     });
   };

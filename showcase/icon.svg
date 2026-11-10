@@ -1,18 +1,26 @@
 <svg class="art" viewBox="0 0 480 360" aria-hidden="true" focusable="false"><line x1="30" y1="300" x2="450" y2="300"/>
     <line class="s" x1="46" y1="308" x2="434" y2="308"/>
-    <rect class="p" x="40" y="286" width="290" height="14" rx="2"/>
-    <rect class="p" x="56" y="190" width="38" height="96" rx="3"/><rect class="af" x="62" y="244" width="26" height="36" rx="2"/>
-    <rect class="p" x="110" y="160" width="38" height="126" rx="3"/><rect class="af" x="116" y="196" width="26" height="84" rx="2"/>
-    <rect class="p" x="164" y="130" width="38" height="156" rx="3"/><rect class="af" x="170" y="226" width="26" height="54" rx="2"/>
-    <rect class="p" x="218" y="100" width="38" height="186" rx="3"/><rect class="af" x="224" y="130" width="26" height="150" rx="2"/>
-    <rect class="p" x="272" y="70" width="38" height="216" rx="3"/><rect class="af" x="278" y="76" width="26" height="204" rx="2"/>
-    <rect class="a" x="278" y="76" width="26" height="204" rx="2"/>
-    <path class="a" d="M281 52 l8 8 l16 -18"/>
-    <line class="s" x1="75" y1="176" x2="75" y2="184"/><line class="s" x1="129" y1="146" x2="129" y2="154"/>
-    <line class="s" x1="183" y1="116" x2="183" y2="124"/><line class="s" x1="237" y1="86" x2="237" y2="94"/>
-    <line class="d" x1="75" y1="244" x2="291" y2="76"/>
-    <rect class="p" x="330" y="150" width="120" height="96" rx="4"/>
-    <text x="344" y="172">THIS WEEK</text>
-    <text class="n" x="344" y="202">12/15</text>
-    <text class="ta sm" x="344" y="224">TARGETS · SAT–FRI</text>
-    <line class="s" x1="344" y1="234" x2="436" y2="234"/></svg>
+    <line x1="96" y1="264" x2="84" y2="300"/><line x1="264" y1="264" x2="276" y2="300"/>
+    <rect class="p" x="52" y="112" width="256" height="152" rx="6"/>
+    <line class="s" x1="137" y1="126" x2="137" y2="250"/><line class="s" x1="222" y1="126" x2="222" y2="250"/>
+    <line x1="64" y1="132" x2="98" y2="132"/><line x1="149" y1="132" x2="183" y2="132"/>
+    <line class="a" x1="234" y1="132" x2="268" y2="132"/>
+    <rect class="p" x="64" y="144" width="62" height="26" rx="3"/><line class="s" x1="72" y1="157" x2="104" y2="157"/>
+    <rect class="p" x="64" y="178" width="62" height="26" rx="3"/><line class="s" x1="72" y1="191" x2="112" y2="191"/>
+    <rect class="p" x="64" y="212" width="62" height="26" rx="3"/><line class="s" x1="72" y1="225" x2="98" y2="225"/>
+    <rect class="p" x="149" y="144" width="62" height="26" rx="3"/><line class="s" x1="157" y1="157" x2="193" y2="157"/>
+    <rect class="p" x="149" y="178" width="62" height="26" rx="3"/><line class="s" x1="157" y1="191" x2="185" y2="191"/>
+    <rect class="af" x="234" y="144" width="62" height="26" rx="3"/><path class="a" d="M276 157 l5 5 l9 -10"/>
+    <rect class="af" x="234" y="178" width="62" height="26" rx="3"/><path class="a" d="M276 191 l5 5 l9 -10"/>
+    <rect class="af" x="234" y="212" width="62" height="26" rx="3"/><path class="a" d="M276 225 l5 5 l9 -10"/>
+    <line x1="392" y1="272" x2="392" y2="300"/><line x1="372" y1="300" x2="412" y2="300"/>
+    <circle class="p" cx="392" cy="226" r="46"/>
+    <circle class="s" cx="392" cy="226" r="31"/>
+    <circle class="af" cx="392" cy="226" r="17"/><circle class="a" cx="392" cy="226" r="17"/>
+    <line class="a" x1="392" y1="226" x2="436" y2="182"/>
+    <path class="a" d="M428 178 l10 2 l-2 10"/>
+    <circle class="fa" cx="392" cy="226" r="5"/>
+    <rect class="p" x="318" y="48" width="132" height="84" rx="4"/>
+    <text x="334" y="70">GOAL</text>
+    <text class="n" x="334" y="96">62%</text>
+    <text class="ta sm" x="334" y="116">7 OF 11 TASKS</text></svg>

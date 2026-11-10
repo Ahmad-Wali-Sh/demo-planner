@@ -1,73 +1,74 @@
 {
   "slug": "planner",
-  "name": "Sharify Planner",
-  "sector": "Personal planning",
-  "title_topic": "Personal planner and weekly review",
-  "summary": "Tasks, projects and weekly targets across five areas of life, with a weekly review that puts the numbers beside a written reflection. I built it for my own week, and every account sees only its own.",
-  "built_for": "One person with several jobs at once - a developer who also teaches, builds products and looks for work - who wants to know each morning what to do and each Friday whether the week kept its promises.",
+  "name": "Goal Planner",
+  "sector": "Goals and tasks",
+  "title_topic": "Goal and task planning",
+  "summary": "Goals broken into tasks, with a progress bar on every goal and a \"My day\" list of what is due today, for small teams who want to see what moved this week.",
+  "built_for": "Small teams, and one person on their own, who set goals for the quarter and need the daily to-do list to add up to them.",
   "covers": [
-    "Today",
-    "Pillars",
-    "Projects",
-    "Weekly targets",
-    "Weekly review",
-    "Works offline"
+    "Goals",
+    "Tasks",
+    "My day",
+    "Boards",
+    "Calendar",
+    "Reminders"
   ],
   "problem": [
-    "A to-do list says what is next; it never says whether the week went where you meant it to go. Workouts, job applications, a course to record and client work all compete for the same evenings, and by Friday the busiest area has quietly eaten the rest.",
-    "Sharify Planner files everything under five pillars - Health, Career, Reputation, Knowledge and Production - and holds each to a weekly commitment: three workouts, three applications, four focused sessions. Home shows today's tasks and how far each commitment has come, and the weekly review sets the real numbers next to what you write about the week."
+    "A team writes its goals in January and its to-do lists every morning, and the two never meet. By March nobody can say how far \"launch the new website\" has come, only that everybody was busy.",
+    "Goal Planner starts from the goal. Each goal belongs to a category, has an owner and a target date, and is made of tasks with a size. The goal's percentage moves as its tasks are finished, and each person opens the app on their own day: what is due today, what is late, and what they have already done."
   ],
   "features": [
     {
-      "title": "Today",
+      "title": "Goals",
       "points": [
-        "Home opens on today's and overdue tasks, each finished with one tap",
-        "A task needs only a title; the date sheet offers Today and Tomorrow",
-        "Upcoming, this week, no date and completed as tabs",
-        "The time each task was completed is kept"
+        "A category, an owner, a target date and the reason for each goal",
+        "Progress worked out from the size of the finished tasks",
+        "Planned, active, achieved or dropped, on a list and on a board",
+        "A goal cannot be marked achieved while tasks are still open"
       ]
     },
     {
-      "title": "Pillars and projects",
+      "title": "My day",
       "points": [
-        "Five pillars to start with, renamed, reordered or archived as you like",
-        "Areas under each pillar: sleep, LinkedIn, one product",
-        "Projects with a status, a deadline and the next action",
-        "Only active projects reach Home"
+        "The app opens on your tasks due today and the ones that are late",
+        "One press on Done, without opening the task",
+        "What you finished today stays on the list",
+        "Team today, overdue, next 7 days and all your open tasks as tabs"
       ]
     },
     {
-      "title": "Weekly targets",
+      "title": "Tasks",
       "points": [
-        "A commitment per pillar: 3 workouts, 2 publications",
-        "Counted by +1 and by the linked tasks completed that week",
-        "On track or behind, judged by the days gone by",
-        "Editing a target never rewrites a week that is over"
+        "Each task belongs to a goal and to one person",
+        "Due date, priority and a size from 1 to 5",
+        "Start, done, reopen and cancel, with the day it was finished kept",
+        "Cancelled tasks leave the goal's percentage"
       ]
     },
     {
-      "title": "Weekly review",
+      "title": "Board and calendar",
       "points": [
-        "Tasks planned and completed, targets met, projects finished",
-        "Six questions: done, missed, distractions, lessons, improvements, priorities",
-        "One review per week, kept to read again"
+        "The same tasks as To do, In progress and Done columns",
+        "Drag a card, or filter to the board of one goal or one person",
+        "A month calendar of due dates",
+        "Each view keeps the filter when you switch to another"
       ]
     },
     {
-      "title": "Reports",
+      "title": "Reminders",
       "points": [
-        "Planned against completed, week by week",
-        "Target achievement by week and by pillar",
-        "Completed tasks by month and by project"
+        "A notice when a task is handed to you",
+        "Due today, due tomorrow and overdue, once a day",
+        "The owner is told when a goal's target date is near or has passed"
       ]
     },
     {
-      "title": "On the phone",
+      "title": "Team overview",
       "points": [
-        "Installs to the home screen",
-        "Works without a connection and sends the changes later",
-        "English and Dari, dark and light",
-        "Recurring tasks: daily, work days, weekly, monthly"
+        "Due today, overdue and finished this week at a glance",
+        "Progress of every running goal and of each category",
+        "Open and finished tasks by person and by week",
+        "Roles: manager, member and read-only viewer"
       ]
     }
   ]

@@ -203,19 +203,7 @@ export function formatInteger(value) {
   return Number.isFinite(n) ? n.toLocaleString(numberLocale()) : String(value);
 }
 
-// How many decimals an amount of money is written with: always that
-// many, so a column of amounts lines up. Two unless the office chose
-// otherwise (settings.money_decimals, read by useSettings).
-let moneyDecimals = 2;
-export function setMoneyDecimals(places) {
-  const n = Number(places);
-  if (Number.isInteger(n) && n >= 0 && n <= 4) moneyDecimals = n;
-}
-export function getMoneyDecimals() {
-  return moneyDecimals;
-}
-
-export function formatDecimal(value, fractionDigits = moneyDecimals) {
+export function formatDecimal(value, fractionDigits = 2) {
   if (value === null || value === undefined || value === '') return '';
   const n = Number(value);
   if (!Number.isFinite(n)) return String(value);
@@ -223,34 +211,6 @@ export function formatDecimal(value, fractionDigits = moneyDecimals) {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   });
-}
-
-// A figure that is not money - a quantity, a rate, a percentage - is
-// written with the decimals it has and no more: 12, 2.5, 0.75, 70.25.
-// Rounding a quantity to the money places would turn half a sheet into
-// a whole one.
-export function formatFigure(value) {
-  if (value === null || value === undefined || value === '') return '';
-  const n = Number(value);
-  if (!Number.isFinite(n)) return String(value);
-  return n.toLocaleString(numberLocale(), { minimumFractionDigits: 0, maximumFractionDigits: 4 });
-}
-
-// Which decimals are figures rather than money, by the field's name:
-// a share or a rate whatever else the name says (commission_percent,
-// exchange_rate); money when it names a value, price, cost or amount
-// (stock_value); a figure when it names a quantity (total_qty,
-// sheet_stock, hours). Everything else is money.
-const FIGURE_SHARE = /(^|_)(percent|pct|rate|ratio|factor)(_|$)/;
-const MONEY_WORD = /(^|_)(value|price|cost|amount|paid|due|balance|owed|profit|salary|fee)(_|$)/;
-const FIGURE_WORD =
-  /(^|_)(qty|quantity|quantities|units|pieces|piece|sheets|sheet|stock|available|equiv|weight|length|width|height|area|volume|hours|minutes|days|size|count|litres|liters|metres|meters|kg|tons)(_|$)/;
-export function isFigureKey(key) {
-  const k = String(key ?? '').toLowerCase();
-  if (k === '') return false;
-  if (FIGURE_SHARE.test(k)) return true;
-  if (MONEY_WORD.test(k)) return false;
-  return FIGURE_WORD.test(k);
 }
 
 // formatTime renders just the clock part of a datetime, for a calendar
@@ -333,24 +293,9 @@ export function isNumericKind(kind) {
 // formatValue renders one cell by its schema type. Booleans and enums are
 // handled by the table itself (as an icon and a badge respectively), so
 // they deliberately fall through to their raw value here.
-// The chart's names, for a `type: account` cell: "6800 · Telephone and
-// Internet" rather than a bare code nobody remembers. A page that shows
-// account columns reads the chart (useAccountNames) and hands it here.
-let accountNames = new Map();
-export function setAccountNames(rows) {
-  if (!Array.isArray(rows) || rows.length === 0) return;
-  accountNames = new Map(rows.map((a) => [String(a.code), a.name]));
-}
-
-// `key` is the field's name: a decimal named as a quantity or a rate is
-// written as a figure, every other decimal as money.
-export function formatValue(value, kind, key) {
+export function formatValue(value, kind) {
   if (value === null || value === undefined) return '';
   switch (kind) {
-    case 'account': {
-      const name = accountNames.get(String(value));
-      return name ? `${value} · ${name}` : String(value);
-    }
     case 'date':
       return formatDate(value);
     case 'datetime':
@@ -360,7 +305,7 @@ export function formatValue(value, kind, key) {
     case 'int':
       return formatInteger(value);
     case 'decimal':
-      return isFigureKey(key) ? formatFigure(value) : formatDecimal(value);
+      return formatDecimal(value);
     default:
       return String(value);
   }
@@ -370,10 +315,4 @@ export function formatValue(value, kind, key) {
 export function formatPercent(value) {
   if (value === null || value === undefined || value === '') return '';
   return `${formatInteger(Math.round(Number(value)))}%`;
-}
-
-// ui.whatsapp: a phone number as a WhatsApp link (wa.me), or null when the
-// app has no calling code. A local "0799 123 456" becomes +93 799 123 456.
-export function whatsappUrl() {
-  return null;
 }

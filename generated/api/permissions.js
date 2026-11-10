@@ -33,22 +33,16 @@ const { db, ready: databaseReady } = require('./db.js');
 
 // The closed set. A permission row naming a table outside it is ignored
 // on read and refused on write: the roles UI cannot invent a table.
-const MANAGED_TABLES = ["areas", "notes", "pillars", "projects", "settings", "target_weeks", "targets", "task_templates", "tasks", "users", "weekly_reviews"];
+const MANAGED_TABLES = ["categories", "goals", "settings", "tasks", "users"];
 
 // What each table is called on screen, so the roles editor does not have
 // to humanise a snake_case name in the browser.
 const TABLE_LABELS = {
-  "areas": { label: "Areas", ownable: true, private: true },
-  "notes": { label: "Notes", ownable: true, private: true },
-  "pillars": { label: "Pillars", ownable: true, private: true },
-  "projects": { label: "Projects", ownable: true, private: true },
+  "categories": { label: "Categories", ownable: false },
+  "goals": { label: "Goals", ownable: false },
   "settings": { label: "Settings", ownable: false },
-  "target_weeks": { label: "Target Weeks", ownable: true, private: true },
-  "targets": { label: "Targets", ownable: true, private: true },
-  "task_templates": { label: "Task Templates", ownable: true, private: true },
-  "tasks": { label: "Tasks", ownable: true, private: true },
+  "tasks": { label: "Tasks", ownable: true },
   "users": { label: "Users", ownable: true, auth: true },
-  "weekly_reviews": { label: "Weekly Reviews", ownable: true, private: true },
 };
 
 const VERBS = ['create', 'read', 'update', 'delete'];
@@ -127,18 +121,7 @@ const ready = databaseReady.then(reload);
 // levelFor is the single question every route asks: 'true', 'false' or
 // 'own'. A role with no row for a table gets 'false' - access is opt-in
 // per table, never assumed - and so does a role that no longer exists.
-//
-// On a private table every row is somebody's own business: a role that
-// may read (change, delete) it at all does so to its OWN rows - 'true'
-// is answered as 'own', whoever asks, the full-access role included.
 function levelFor(role, table, verb) {
-  const level = grantedLevel(role, table, verb);
-  if (level === 'true' && verb !== 'create' && TABLE_LABELS[table]?.private) return 'own';
-  return level;
-}
-
-// grantedLevel is the level as Settings > Roles holds it.
-function grantedLevel(role, table, verb) {
   const perms = map()[role]?.[table];
   if (!perms) return 'false';
   const level = perms[verb];
@@ -176,17 +159,9 @@ function permissionsFor(role) {
 // acts - reversing a journal entry, editing roles - because those are
 // not about one table and so cannot be expressed as one table's
 // permission.
-// Areas a role has only when it was GIVEN them - writing to the books
-// by hand. A role that may do everything has them without being told.
-const GRANTED_AREAS = ['journal'];
-
-// areaAllowed: whether a role may use an area. Unset is yes - except
-// for a granted area, where unset is no.
+// areaAllowed: whether a role may use an area. Unset is yes.
 function areaAllowed(role, area) {
-  if (!AREAS.includes(area)) return !GRANTED_AREAS.includes(area);
-  if (GRANTED_AREAS.includes(area)) {
-    return map()[role]?.[`@${area}`]?.read === 'true' || hasFullAccess(role);
-  }
+  if (!AREAS.includes(area)) return true;
   return map()[role]?.[`@${area}`]?.read !== 'false';
 }
 
@@ -197,7 +172,7 @@ function areasFor(role) {
 
 function hasFullAccess(role) {
   return MANAGED_TABLES.every((table) =>
-    VERBS.every((verb) => grantedLevel(role, table, verb) === 'true'),
+    VERBS.every((verb) => levelFor(role, table, verb) === 'true'),
   );
 }
 

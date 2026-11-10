@@ -25,14 +25,15 @@ import {
   Text,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconAlertTriangle, IconCalendar, IconFilter, IconGripVertical, IconList, IconListCheck, IconPlus, IconRefresh } from '@tabler/icons-react';
-import { apiGet, apiPut } from '../../api/client.js';
+import { IconAlertTriangle, IconCalendar, IconCheck, IconFilter, IconGripVertical, IconList, IconListCheck, IconPlayerPlay, IconPlus, IconRefresh } from '@tabler/icons-react';
+import { apiGet, apiPost } from '../../api/client.js';
 import { formatValue } from '../../format.js';
 import { accentVars, styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import FilterBar from '../../components/FilterBar.jsx';
 import { activeFilterCount, readFilters, writeFilters } from '../../api/listParams.js';
+import QuickStep from '../../components/QuickStep.jsx';
 import { useT } from '../../i18n.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 
@@ -44,8 +45,8 @@ const BOARD_LIMIT = 200;
 
 const COLUMNS = [
   { value: "todo", label: "Todo" },
-  { value: "in_progress", label: "In Progress" },
-  { value: "completed", label: "Completed" },
+  { value: "doing", label: "Doing" },
+  { value: "done", label: "Done" },
   { value: "cancelled", label: "Cancelled" },
 ];
 
@@ -53,31 +54,26 @@ const COLUMNS = [
 // is narrowed by the same parameters the API already whitelists.
 const FILTERS = [
   { field: "due_date", labelKey: "tasks.due_date", label: "Due Date", type: "date_range" },
-  { field: "status", labelKey: "tasks.status", label: "Status", type: "multiselect", options: [{ value: "todo", labelKey: "tasks.status.todo", label: "todo" }, { value: "in_progress", labelKey: "tasks.status.in_progress", label: "in_progress" }, { value: "completed", labelKey: "tasks.status.completed", label: "completed" }, { value: "cancelled", labelKey: "tasks.status.cancelled", label: "cancelled" }] },
-  { field: "priority", labelKey: "tasks.priority", label: "Priority", type: "multiselect", options: [{ value: "low", labelKey: "tasks.priority.low", label: "low" }, { value: "medium", labelKey: "tasks.priority.medium", label: "medium" }, { value: "high", labelKey: "tasks.priority.high", label: "high" }, { value: "urgent", labelKey: "tasks.priority.urgent", label: "urgent" }] },
-  { field: "pillar", labelKey: "tasks.pillar", label: "Pillar", type: "select", optionsTable: "pillars", optionsLabelKey: "name" },
-  { field: "project", labelKey: "tasks.project", label: "Project", type: "select", optionsTable: "projects", optionsLabelKey: "name" },
-  { field: "area", labelKey: "tasks.area", label: "Area", type: "select", optionsTable: "areas", optionsLabelKey: "title" },
-  { field: "target", labelKey: "tasks.target", label: "Target", type: "select", optionsTable: "targets", optionsLabelKey: "name" },
+  { field: "status", labelKey: "tasks.status", label: "Status", type: "multiselect", options: [{ value: "todo", labelKey: "tasks.status.todo", label: "todo" }, { value: "doing", labelKey: "tasks.status.doing", label: "doing" }, { value: "done", labelKey: "tasks.status.done", label: "done" }, { value: "cancelled", labelKey: "tasks.status.cancelled", label: "cancelled" }] },
+  { field: "goal", labelKey: "tasks.goal", label: "Goal", type: "select", optionsTable: "goals", optionsLabelKey: "title" },
+  { field: "assignee", labelKey: "tasks.assignee", label: "Assignee", type: "select", optionsTable: "users", optionsLabelKey: "id", me: true },
+  { field: "priority", labelKey: "tasks.priority", label: "Priority", type: "select", options: [{ value: "low", labelKey: "tasks.priority.low", label: "low" }, { value: "normal", labelKey: "tasks.priority.normal", label: "normal" }, { value: "high", labelKey: "tasks.priority.high", label: "high" }, { value: "urgent", labelKey: "tasks.priority.urgent", label: "urgent" }] },
   { field: "due_date", labelKey: "tasks.due_date", label: "Due Date", type: "date_range" },
-  { field: "completed_on", labelKey: "tasks.completed_on", label: "Completed On", type: "date_range" },
   { field: "today", labelKey: "tasks.today", label: "Today", type: "boolean" },
-  { field: "upcoming", labelKey: "tasks.upcoming", label: "Upcoming", type: "boolean" },
-  { field: "this_week", labelKey: "tasks.this_week", label: "This Week", type: "boolean" },
   { field: "overdue", labelKey: "tasks.overdue", label: "Overdue", type: "boolean" },
-  { field: "no_date", labelKey: "tasks.no_date", label: "No Date", type: "boolean" },
+  { field: "upcoming", labelKey: "tasks.upcoming", label: "Upcoming", type: "boolean" },
   { field: "is_open", labelKey: "tasks.is_open", label: "Is Open", type: "boolean" },
+  { field: "current", labelKey: "tasks.current", label: "Current", type: "boolean" },
 ];
 
 // ui.views: the same tabs the list has, each the filter state it writes.
 const VIEWS = [
-  { key: 'v0', labelKey: "view.tasks.Today", label: "Today", state: { "today": "true" } },
-  { key: 'v1', labelKey: "view.tasks.Upcoming", label: "Upcoming", state: { "upcoming": "true" } },
-  { key: 'v2', labelKey: "view.tasks.This week", label: "This week", state: { "this_week": "true" } },
-  { key: 'v3', labelKey: "view.tasks.Overdue", label: "Overdue", state: { "overdue": "true" } },
-  { key: 'v4', labelKey: "view.tasks.No date", label: "No date", state: { "no_date": "true" } },
-  { key: 'v5', labelKey: "view.tasks.Open", label: "Open", state: { "is_open": "true" } },
-  { key: 'v6', labelKey: "view.tasks.Completed", label: "Completed", state: { "status": { in: "completed" } } },
+  { key: 'v0', labelKey: "view.tasks.My day", label: "My day", state: { "assignee": "me", "today": "true" } },
+  { key: 'v1', labelKey: "view.tasks.Team today", label: "Team today", state: { "today": "true" } },
+  { key: 'v2', labelKey: "view.tasks.Overdue", label: "Overdue", state: { "overdue": "true" } },
+  { key: 'v3', labelKey: "view.tasks.Next 7 days", label: "Next 7 days", state: { "upcoming": "true" } },
+  { key: 'v4', labelKey: "view.tasks.My open tasks", label: "My open tasks", state: { "assignee": "me", "is_open": "true" } },
+  { key: 'v5', labelKey: "view.tasks.Open or just finished", label: "Open or just finished", state: { "current": "true" } },
 ];
 
 // Which tab the filters currently are, if any.
@@ -89,6 +85,20 @@ function activeView(state) {
   );
   return view ? view.key : null;
 }
+
+// workflow.quick: a card carries the moves into these states as buttons -
+// the same compiled moves the route enforces.
+const TRANSITIONS = [
+  { from: "todo", to: "doing", labelKey: "transition.tasks.todo.doing", label: "Start", color: "brand", confirm: false, Icon: IconPlayerPlay },
+  { from: "todo", to: "done", labelKey: "transition.tasks.todo.done", label: "Done", color: "green", confirm: false, Icon: IconCheck },
+  { from: "doing", to: "done", labelKey: "transition.tasks.doing.done", label: "Done", color: "green", confirm: false, Icon: IconCheck },
+  { from: "doing", to: "todo", labelKey: "transition.tasks.doing.todo", label: "Back to to-do", color: "brand", confirm: false },
+  { from: "done", to: "todo", labelKey: "transition.tasks.done.todo", label: "Reopen", color: "brand", confirm: false },
+  { from: "todo", to: "cancelled", labelKey: "transition.tasks.todo.cancelled", label: "Cancel task", color: "red", confirm: true },
+  { from: "doing", to: "cancelled", labelKey: "transition.tasks.doing.cancelled", label: "Cancel task", color: "red", confirm: true },
+  { from: "cancelled", to: "todo", labelKey: "transition.tasks.cancelled.todo", label: "Restore", color: "brand", confirm: false },
+];
+const QUICK = ["done"];
 
 // Lane colors are positional, not semantic. The schema says what the
 // values are, never what they mean, and guessing that the last one is
@@ -120,7 +130,7 @@ export default function TasksBoard() {
   const [ready, setReady] = useState(activeFilters > 0);
   useEffect(() => {
     if (ready) return;
-    setFilters(VIEWS.find((v) => v.key === "v2")?.state ?? {});
+    setFilters(VIEWS.find((v) => v.key === "v5")?.state ?? {});
     setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -162,12 +172,12 @@ export default function TasksBoard() {
     setError(null);
 
     try {
-      // Read the record back before writing it. The list row carries
-      // computed fields and joined labels that are not columns; the
-      // record endpoint returns exactly what the update endpoint
-      // accepts.
-      const record = await apiGet(`/tasks/${row.id}`);
-      await apiPut(`/tasks/${row.id}`, { ...record, status: toValue });
+      // A drop is a TRANSITION, not an edit. The same compiled rules the
+      // form's buttons obey decide whether it lands: which moves are
+      // legal from here, who may make them, and what has to be true
+      // first. A board with a workflow cannot write a state the schema
+      // never said you could reach from where the card was.
+      await apiPost(`/tasks/${row.id}/transition`, { to: toValue });
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
       notifications.show({
         color: 'teal',
@@ -248,7 +258,7 @@ export default function TasksBoard() {
         />
       </ScrollArea>
 
-      <FilterBar filters={FILTERS} opened={filtersOpen} onClose={() => setFiltersOpen(false)} state={filterState} onChange={setFilters} onClear={() => setFilters({})} />
+      <FilterBar filters={FILTERS} opened={filtersOpen} state={filterState} onChange={setFilters} onClear={() => setFilters({})} />
 
       {error && (
         <Alert
@@ -318,6 +328,7 @@ export default function TasksBoard() {
                     setDropTarget(null);
                   }}
                   onOpen={() => navigate(`/tasks/${row.id}`)}
+                  quick={canUpdate && <QuickStep table="tasks" row={row} field="status" transitions={TRANSITIONS} to={QUICK} role={user?.role} />}
                 />
               ))
             )}
@@ -336,7 +347,7 @@ function labelFor(value) {
   return COLUMNS.find((c) => c.value === value)?.label ?? value;
 }
 
-function Card({ row, draggable, dragging, onDragStart, onDragEnd, onOpen }) {
+function Card({ row, draggable, dragging, onDragStart, onDragEnd, onOpen, quick }) {
   const t = useT();
   return (
     <Box
@@ -353,6 +364,8 @@ function Card({ row, draggable, dragging, onDragStart, onDragEnd, onOpen }) {
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
+        // A key pressed on the card's own button is that button's.
+        if (e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onOpen();
@@ -361,37 +374,42 @@ function Card({ row, draggable, dragging, onDragStart, onDragEnd, onOpen }) {
     >
       <Group justify="space-between" wrap="nowrap" gap="xs" align="flex-start">
         <Text fw={600} size="sm" lineClamp={2}>
-          {cardValue(t, row.title, "string", "tasks.title", "title") || `#${row.id}`}
+          {cardValue(t, row.title, "string", "tasks.title") || `#${row.id}`}
         </Text>
         {row.priority !== null && row.priority !== undefined && (
           <Badge variant="light" size="sm" style={{ flex: 'none' }}>
-            {cardValue(t, row.priority, "enum", "tasks.priority", "priority")}
+            {cardValue(t, row.priority, "enum", "tasks.priority")}
           </Badge>
         )}
       </Group>
-      {row.project_label && (
+      {row.goal_label && (
         <Text size="xs" c="dimmed" lineClamp={1} mt={2}>
-          {cardValue(t, row.project_label, "string", "tasks.project", "project_label")}
+          {cardValue(t, row.goal_label, "string", "tasks.goal")}
         </Text>
       )}
       <Group gap="xs" mt={6} wrap="nowrap">
         <Text size="xs" c="dimmed">
-          {cardValue(t, row.pillar_label, "string", "tasks.pillar")}
+          {cardValue(t, row.assignee_label, "string", "tasks.assignee")}
         </Text>
         <Text size="xs" c="dimmed">
           {cardValue(t, row.due_date, "date", "tasks.due_date")}
         </Text>
       </Group>
+      {quick && (
+        <Group justify="flex-end" mt={6}>
+          {quick}
+        </Group>
+      )}
     </Box>
   );
 }
 
 // A card value as the rest of the app writes it: an enum by its label
 // ("By the window", not "window"), everything else through formatValue.
-function cardValue(t, value, kind, labelKey, key) {
+function cardValue(t, value, kind, labelKey) {
   if (kind === 'enum' && value) {
     const text = String(value).replace(/[_-]+/g, ' ');
     return t(`${labelKey}.${value}`, text.charAt(0).toUpperCase() + text.slice(1));
   }
-  return formatValue(value, kind, key);
+  return formatValue(value, kind);
 }
